@@ -161,6 +161,12 @@ func (pc *schemaPropContext) Object() (*schemaMapContext, error) {
 			var fields map[string]*tfbridge.SchemaInfo
 			if pc.schemaInfo != nil {
 				fields = pc.schemaInfo.Fields
+				// A PF SingleNestedAttribute is reached without an Element() step, so its nested field
+				// overrides are recorded under Elem.Fields rather than Fields. Limit this to object-typed
+				// schemas (shim.TypeMap for PF object types) so other paths keep their existing mapping.
+				if fields == nil && pc.schemaInfo.Elem != nil && pc.schema.Type() == shim.TypeMap {
+					fields = pc.schemaInfo.Elem.Fields
+				}
 			}
 			return &schemaMapContext{
 				schemaPath:          pc.schemaPath,
