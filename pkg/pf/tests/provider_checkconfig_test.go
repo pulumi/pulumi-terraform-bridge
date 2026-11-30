@@ -754,22 +754,25 @@ func TestPFPreConfigureCallback(t *testing.T) {
 		s := makeProviderServer(t, schema, func(info *tfbridge0.ProviderInfo) {
 			info.PreConfigureCallback = m
 		})
-		// providertest's replay does not know CheckConfig2 yet, so call it directly.
-		news, err := structpb.NewStruct(map[string]any{"version": "6.18.2"})
-		require.NoError(t, err)
-		resp, err := s.CheckConfig2(context.Background(), &pulumirpc.CheckConfigRequest{
-			Urn:       "urn:pulumi:dev::teststack::pulumi:providers:testprovider::test",
-			NewInputs: news,
-		})
-		require.NoError(t, err)
-		require.Len(t, resp.GetFailures(), 1)
-		failure := resp.GetFailures()[0]
-		assert.Equal(t, "Not signed in. Run `cloud login`.", failure.GetReason())
-		require.Len(t, failure.GetRemediations(), 1)
-		remediation := failure.GetRemediations()[0]
-		assert.Equal(t, "Sign in", remediation.GetDescription())
-		assert.Equal(t, []string{"cloud", "login", "--profile", "dev"}, remediation.GetCommand())
-		assert.Equal(t, map[string]string{"CLOUD_NO_WIZARD": "true"}, remediation.GetEnv())
+		testutils.Replay(t, s, `
+		{
+			"method": "/pulumirpc.ResourceProvider/CheckConfig2",
+			"request": {
+				"urn": "urn:pulumi:dev::teststack::pulumi:providers:testprovider::test",
+				"newInputs": { "version": "6.18.2" }
+			},
+			"response": {
+				"inputs": {},
+				"failures": [{
+					"reason": "Not signed in. Run `+"`cloud login`"+`.",
+					"remediations": [{
+						"description": "Sign in",
+						"command": ["cloud", "login", "--profile", "dev"],
+						"env": { "CLOUD_NO_WIZARD": "true" }
+					}]
+				}]
+			}
+		}`)
 	})
 
 	t.Run("PreConfigureCallback can return multiple failures", func(t *testing.T) {

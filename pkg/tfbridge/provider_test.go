@@ -3601,22 +3601,24 @@ func TestPreConfigureCallbackEmitsFailures(t *testing.T) {
 			},
 		}
 
-		// providertest's replay does not know CheckConfig2 yet, so call it directly.
-		news, err := structpb.NewStruct(map[string]any{"version": "6.18.2"})
-		require.NoError(t, err)
-		resp, err := provider.CheckConfig2(context.Background(), &pulumirpc.CheckConfigRequest{
-			Urn:       "urn:pulumi:dev::aws_no_creds::pulumi:providers:aws::default_6_18_2",
-			NewInputs: news,
-		})
-		require.NoError(t, err)
-		require.Len(t, resp.GetFailures(), 1)
-		failure := resp.GetFailures()[0]
-		assert.Equal(t, "Not signed in. Run `cloud login`.", failure.GetReason())
-		require.Len(t, failure.GetRemediations(), 1)
-		remediation := failure.GetRemediations()[0]
-		assert.Equal(t, "Sign in", remediation.GetDescription())
-		assert.Equal(t, []string{"cloud", "login", "--profile", "dev"}, remediation.GetCommand())
-		assert.Equal(t, map[string]string{"CLOUD_NO_WIZARD": "true"}, remediation.GetEnv())
+		testutils.Replay(t, provider, `
+		{
+			"method": "/pulumirpc.ResourceProvider/CheckConfig2",
+			"request": {
+				"urn": "urn:pulumi:dev::aws_no_creds::pulumi:providers:aws::default_6_18_2",
+				"newInputs": { "version": "6.18.2" }
+			},
+			"response": {
+				"failures": [{
+					"reason": "Not signed in. Run `+"`cloud login`"+`.",
+					"remediations": [{
+						"description": "Sign in",
+						"command": ["cloud", "login", "--profile", "dev"],
+						"env": { "CLOUD_NO_WIZARD": "true" }
+					}]
+				}]
+			}
+		}`)
 
 		// CheckConfig reports the same failure, but cannot carry remediations.
 		testutils.Replay(t, provider, `
