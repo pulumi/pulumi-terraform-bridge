@@ -427,6 +427,25 @@ func TestNestedTypeSingularization(t *testing.T) {
 	})
 }
 
+// TestTypeOverrideReferencingResourceUsesResourcesRef checks that a type override naming a resource of this package
+// is emitted as a "#/resources/" ref, not a dangling "#/types/" ref.
+func TestTypeOverrideReferencingResourceUsesResourcesRef(t *testing.T) {
+	t.Parallel()
+
+	provider := testprovider.ProviderMiniCloudflare()
+	rulesetTok := tfbridge.MakeResource("cloudflare", "index", "Ruleset")
+	provider.Resources["cloudflare_ruleset"].Fields["name"] = &tfbridge.SchemaInfo{Type: rulesetTok}
+
+	spec, err := GenerateSchema(provider, diag.DefaultSink(io.Discard, io.Discard, diag.FormatOptions{
+		Color: colors.Never,
+	}))
+	require.NoError(t, err)
+
+	res, ok := spec.Resources[string(rulesetTok)]
+	require.True(t, ok, "resource %q not found", rulesetTok)
+	assert.Equal(t, "#/resources/"+string(rulesetTok), res.InputProperties["name"].Ref)
+}
+
 func TestNestedDescriptions(t *testing.T) {
 	t.Parallel()
 	provider := testprovider.ProviderNestedDescriptions()
