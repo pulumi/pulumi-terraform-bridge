@@ -788,19 +788,21 @@ func TestPFPreConfigureCallback(t *testing.T) {
 		s := makeProviderServer(t, schema, func(info *tfbridge0.ProviderInfo) {
 			info.PreConfigureCallback = m
 		})
-		// providertest's replay does not know CheckConfig2 yet, so call it directly.
-		news, err := structpb.NewStruct(map[string]any{"version": "6.54.0"})
-		require.NoError(t, err)
-		resp, err := s.CheckConfig2(context.Background(), &pulumirpc.CheckConfigRequest{
-			Urn:       "urn:pulumi:dev::teststack::pulumi:providers:testprovider::test",
-			NewInputs: news,
-		})
-		require.NoError(t, err)
-		require.Len(t, resp.GetFailures(), 1)
-		failure := resp.GetFailures()[0]
-		assert.Equal(t, "No credentials", failure.GetReason())
-		assert.Equal(t, pulumirpc.Hint_DYNAMIC_CREDENTIALS, failure.GetHint().GetKind())
-		assert.Equal(t, "Use Pulumi ESC", failure.GetHint().GetMessage())
+		testutils.Replay(t, s, `
+		{
+			"method": "/pulumirpc.ResourceProvider/CheckConfig2",
+			"request": {
+				"urn": "urn:pulumi:dev::teststack::pulumi:providers:testprovider::test",
+				"newInputs": { "version": "6.54.0" }
+			},
+			"response": {
+				"inputs": {},
+				"failures": [{
+					"reason": "No credentials",
+					"hint": { "kind": "DYNAMIC_CREDENTIALS", "message": "Use Pulumi ESC" }
+				}]
+			}
+		}`)
 	})
 
 	t.Run("PreConfigureCallback can return multiple failures", func(t *testing.T) {
