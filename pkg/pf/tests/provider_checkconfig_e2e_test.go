@@ -53,6 +53,8 @@ func failWithRemediation(resource.PropertyMap, shim.ResourceConfig) error {
 // assertRemediationReachedEngine runs a preview that fails provider configuration, then checks that the Pulumi CLI
 // called CheckConfig2 and that each response carries the remediation.
 func assertRemediationReachedEngine(t *testing.T, pt *pulumitest.PulumiTest) {
+	t.Helper()
+
 	_, err := pt.PreviewErr(t)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), remediationReason)
@@ -117,8 +119,9 @@ resources:
 	assertRemediationReachedEngine(t, pt)
 }
 
-// A muxed SDKv2 and Plugin Framework provider broadcasts CheckConfig2 to both servers. Both report the same failure,
-// and the merged response keeps its command remediations.
+// A muxed SDKv2 and Plugin Framework provider broadcasts CheckConfig2 to both servers. Both report the same failure, and
+// the merged response keeps the first server's copy, here the SDKv2 one, with its command remediations.
+// TestPFCheckConfigRemediationsReachEngine covers the remediations from the Plugin Framework server.
 func TestMuxedCheckConfigRemediationsReachEngine(t *testing.T) {
 	t.Parallel()
 
