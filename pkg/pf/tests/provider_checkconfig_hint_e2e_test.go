@@ -41,7 +41,7 @@ func failWithHint(resource.PropertyMap, shim.ResourceConfig) error {
 	return tfbridge0.CheckFailureError{
 		Failures: []tfbridge0.CheckFailureErrorElement{{
 			Reason: hintReason,
-			Hint:   &pulumirpc.Hint{Kind: pulumirpc.Hint_DYNAMIC_CREDENTIALS, Message: "Use Pulumi ESC"},
+			Hint:   &tfbridge0.Hint{Kind: tfbridge0.HintDynamicCredentials, Message: "Use Pulumi ESC"},
 		}},
 	}
 }

@@ -20,7 +20,6 @@ import (
 
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/resource"
-	pulumirpc "github.com/pulumi/pulumi/sdk/v3/proto/go"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -46,7 +45,7 @@ func TestCheckConfigHintReachesEngine(t *testing.T) {
 		return tfbridge.CheckFailureError{
 			Failures: []tfbridge.CheckFailureErrorElement{{
 				Reason: "No credentials",
-				Hint:   &pulumirpc.Hint{Kind: pulumirpc.Hint_DYNAMIC_CREDENTIALS, Message: "Use Pulumi ESC"},
+				Hint:   &tfbridge.Hint{Kind: tfbridge.HintDynamicCredentials, Message: "Use Pulumi ESC"},
 			}},
 		}
 	}

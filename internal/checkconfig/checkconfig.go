@@ -101,3 +101,16 @@ func Remediations(remediations []info.CommandRemediation) []*pulumirpc.CommandRe
 	}
 	return rpcRemediations
 }
+
+// Hint converts a product hint to its gRPC representation. A kind that the protocol does not know is sent as
+// unspecified.
+func Hint(hint *info.Hint) *pulumirpc.Hint {
+	if hint == nil {
+		return nil
+	}
+	kind := pulumirpc.Hint_UNSPECIFIED
+	if hint.Kind == info.HintDynamicCredentials {
+		kind = pulumirpc.Hint_DYNAMIC_CREDENTIALS
+	}
+	return &pulumirpc.Hint{Kind: kind, Message: hint.Message}
+}

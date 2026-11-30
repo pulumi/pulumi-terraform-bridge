@@ -3647,7 +3647,7 @@ func TestPreConfigureCallbackEmitsFailures(t *testing.T) {
 					return CheckFailureError{
 						Failures: []CheckFailureErrorElement{{
 							Reason: "no credentials",
-							Hint:   &pulumirpc.Hint{Kind: pulumirpc.Hint_DYNAMIC_CREDENTIALS, Message: "Use Pulumi ESC"},
+							Hint:   &Hint{Kind: HintDynamicCredentials, Message: "Use Pulumi ESC"},
 						}},
 					}
 				},
