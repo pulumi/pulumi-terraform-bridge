@@ -49,6 +49,8 @@ func failWithHint(resource.PropertyMap, shim.ResourceConfig) error {
 // assertHintReachedEngine runs a preview that fails provider configuration, then checks that the Pulumi CLI called
 // CheckConfig2 and that each response carries the hint.
 func assertHintReachedEngine(t *testing.T, pt *pulumitest.PulumiTest) {
+	t.Helper()
+
 	_, err := pt.PreviewErr(t)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), hintReason)
@@ -111,8 +113,9 @@ resources:
 	assertHintReachedEngine(t, pt)
 }
 
-// A muxed SDKv2 and Plugin Framework provider broadcasts CheckConfig2 to both servers. Both report the same failure,
-// and the merged response keeps its hint.
+// A muxed SDKv2 and Plugin Framework provider broadcasts CheckConfig2 to both servers. Both report the same failure, and
+// the merged response keeps the first server's copy, here the SDKv2 one, with its hint.
+// TestPFCheckConfigHintReachesEngine covers the hint from the Plugin Framework server.
 func TestMuxedCheckConfigHintReachesEngine(t *testing.T) {
 	t.Parallel()
 
