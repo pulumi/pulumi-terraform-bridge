@@ -27,4 +27,6 @@ type CheckConfigFailure struct {
 	Reason   string
 	// Remediations are commands the user can run to resolve the failure.
 	Remediations []info.CommandRemediation
+	// Hint points the user to a Pulumi feature that helps with the failure, if any.
+	Hint *info.Hint
 }

@@ -202,6 +202,9 @@ type CheckFailureErrorElement struct {
 	// expired credentials. Engines that support them offer to run them; others show only Reason, which should
 	// therefore keep describing the fix.
 	Remediations []CommandRemediation
+	// Hint points the user to a Pulumi feature that helps with this failure, such as dynamic credentials. It is not for
+	// general advice on fixing the failure, which belongs in Reason. The Pulumi CLI may show its message.
+	Hint *Hint
 }
 
 // marshalCheckFailures converts the failures of a [CheckFailureError] to their gRPC representation.
@@ -212,6 +215,7 @@ func marshalCheckFailures(failures []CheckFailureErrorElement) []*pulumirpc.Chec
 			Reason:       failure.Reason,
 			Property:     failure.Property,
 			Remediations: checkconfig.Remediations(failure.Remediations),
+			Hint:         checkconfig.Hint(failure.Hint),
 		}
 	}
 	return rpcFailures
