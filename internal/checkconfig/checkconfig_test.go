@@ -25,6 +25,8 @@ import (
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/structpb"
+
+	"github.com/pulumi/pulumi-terraform-bridge/v3/pkg/tfbridge/info"
 )
 
 func TestCheckConfig2ViaCheckConfig(t *testing.T) {
@@ -154,4 +156,21 @@ func TestCheckConfigViaCheckConfig2(t *testing.T) {
 		assert.Nil(t, resp)
 		assert.Equal(t, codes.Internal, status.Code(err))
 	})
+}
+
+func TestHint(t *testing.T) {
+	t.Parallel()
+
+	// A nil hint must stay nil, so that the field is unset in the response.
+	assert.Nil(t, Hint(nil))
+
+	for kind, expected := range map[info.HintKind]pulumirpc.Hint_Kind{
+		info.HintUnspecified:        pulumirpc.Hint_UNSPECIFIED,
+		info.HintDynamicCredentials: pulumirpc.Hint_DYNAMIC_CREDENTIALS,
+		info.HintKind(99):           pulumirpc.Hint_UNSPECIFIED,
+	} {
+		actual := Hint(&info.Hint{Kind: kind, Message: "Use Pulumi ESC"})
+		assert.True(t, proto.Equal(&pulumirpc.Hint{Kind: expected, Message: "Use Pulumi ESC"}, actual),
+			"unexpected hint for kind %d: %v", kind, actual)
+	}
 }

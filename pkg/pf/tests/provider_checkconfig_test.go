@@ -775,6 +775,36 @@ func TestPFPreConfigureCallback(t *testing.T) {
 		}`)
 	})
 
+	t.Run("PreConfigureCallback can return a failure with a hint", func(t *testing.T) {
+		m := func(vars resource.PropertyMap, config shim.ResourceConfig) error {
+			return tfbridge0.CheckFailureError{
+				Failures: []tfbridge0.CheckFailureErrorElement{{
+					Reason: "No credentials",
+					Hint:   &tfbridge0.Hint{Kind: tfbridge0.HintDynamicCredentials, Message: "Use Pulumi ESC"},
+				}},
+			}
+		}
+		schema := schema.Schema{}
+		s := makeProviderServer(t, schema, func(info *tfbridge0.ProviderInfo) {
+			info.PreConfigureCallback = m
+		})
+		testutils.Replay(t, s, `
+		{
+			"method": "/pulumirpc.ResourceProvider/CheckConfig2",
+			"request": {
+				"urn": "urn:pulumi:dev::teststack::pulumi:providers:testprovider::test",
+				"newInputs": { "version": "6.54.0" }
+			},
+			"response": {
+				"inputs": {},
+				"failures": [{
+					"reason": "No credentials",
+					"hint": { "kind": "DYNAMIC_CREDENTIALS", "message": "Use Pulumi ESC" }
+				}]
+			}
+		}`)
+	})
+
 	t.Run("PreConfigureCallback can return multiple failures", func(t *testing.T) {
 		m := func(
 			ctx context.Context,

@@ -3635,6 +3635,41 @@ func TestPreConfigureCallbackEmitsFailures(t *testing.T) {
 		}`)
 	})
 
+	t.Run("can_emit_failure_with_hint", func(t *testing.T) {
+		p := testprovider.ProviderV2()
+		shimProv := shimv2.NewProvider(p)
+		provider := &Provider{
+			tf:     shimProv,
+			config: shimv2.NewSchemaMap(p.Schema),
+			info: ProviderInfo{
+				P: shimProv,
+				PreConfigureCallback: func(vars resource.PropertyMap, config shim.ResourceConfig) error {
+					return CheckFailureError{
+						Failures: []CheckFailureErrorElement{{
+							Reason: "no credentials",
+							Hint:   &Hint{Kind: HintDynamicCredentials, Message: "Use Pulumi ESC"},
+						}},
+					}
+				},
+			},
+		}
+
+		testutils.Replay(t, provider, `
+		{
+			"method": "/pulumirpc.ResourceProvider/CheckConfig2",
+			"request": {
+				"urn": "urn:pulumi:dev::aws_no_creds::pulumi:providers:aws::default_6_18_2",
+				"newInputs": { "version": "6.18.2" }
+			},
+			"response": {
+				"failures": [{
+					"reason": "no credentials",
+					"hint": { "kind": "DYNAMIC_CREDENTIALS", "message": "Use Pulumi ESC" }
+				}]
+			}
+		}`)
+	})
+
 	t.Run("can_emit_multiple_failures", func(t *testing.T) {
 		p := testprovider.ProviderV2()
 		shimProv := shimv2.NewProvider(p)
