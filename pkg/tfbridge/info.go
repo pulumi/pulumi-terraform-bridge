@@ -191,6 +191,22 @@ type CSharpInfo = info.CSharp
 // supported options.
 type JavaInfo = info.Java
 
+// CommandRemediation is a command that the user can run to resolve a [CheckFailureErrorElement].
+type CommandRemediation = info.CommandRemediation
+
+// Hint points the user to a Pulumi feature that helps with a [CheckFailureErrorElement].
+type Hint = info.Hint
+
+// HintKind is the Pulumi feature that a [Hint] is about.
+type HintKind = info.HintKind
+
+const (
+	// HintUnspecified means that no hint is relevant.
+	HintUnspecified = info.HintUnspecified
+	// HintDynamicCredentials suggests short-lived credentials for missing, rejected or expired credentials.
+	HintDynamicCredentials = info.HintDynamicCredentials
+)
+
 // PreConfigureCallback is a function to invoke prior to calling the TF provider Configure
 type PreConfigureCallback = info.PreCheckCallback
 
