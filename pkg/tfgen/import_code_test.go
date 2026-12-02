@@ -25,9 +25,6 @@ import (
 	"github.com/pulumi/pulumi-terraform-bridge/v3/pkg/tfbridge"
 )
 
-// TestParseImportCode tests importCodePattern against the import-command shapes that appear in
-// upstream docs. A line the regex does not match is emitted verbatim, which leaves a
-// `terraform import` command on a Pulumi docs page.
 func TestParseImportCode(t *testing.T) {
 	t.Parallel()
 
@@ -38,10 +35,8 @@ func TestParseImportCode(t *testing.T) {
 	tests := []struct {
 		name string
 		code string
-		// want is nil when the line is expected not to parse as an import example.
 		want *expect
 	}{
-		// --- Shapes the pattern recognizes. ---
 		{
 			name: "bare terraform import",
 			code: "terraform import snowflake_api_integration.example name",
@@ -112,8 +107,6 @@ func TestParseImportCode(t *testing.T) {
 			code: "terraform import aws_instance.my.instance i-abc123",
 			want: &expect{name: "my.instance", id: "i-abc123"},
 		},
-
-		// --- Shapes that must keep NOT parsing, so we do not emit a bogus command. ---
 		{
 			name: "not an import command",
 			code: "terraform plan",
@@ -172,7 +165,6 @@ func TestParseImportCode(t *testing.T) {
 	}
 }
 
-// https://github.com/pulumi/pulumi-terraform-bridge/issues/3585
 func TestParseImports_DropsHCLImportBlocksForAllTerraformLanguageIdentifiers(t *testing.T) {
 	t.Parallel()
 	if runtime.GOOS == "windows" {
@@ -215,22 +207,18 @@ func TestParseImports_DropsHCLImportBlocksForAllTerraformLanguageIdentifiers(t *
 			parser.parseImports(input)
 			actual := parser.ret.Import
 
-			// The Terraform-only import block is gone, fence and all.
-			assert.NotContains(t, actual, "import {")
-			assert.NotContains(t, actual, "to = aws_iam_role.example")
-			assert.NotContains(t, actual, "```"+fence)
+			assert.NotContains(t, actual, "import {", "import block should be dropped")
+			assert.NotContains(t, actual, "to = aws_iam_role.example", "import block should be dropped")
+			assert.NotContains(t, actual, "```"+fence, "import block's fence should be dropped")
 
-			// Everything around it survives: the heading, the prose, and the shell
-			// example, which is still rewritten to a pulumi import command.
-			assert.Contains(t, actual, "### Importing roles")
-			assert.Contains(t, actual, "The command can also be used:")
-			assert.Contains(t, actual, "$ pulumi import aws:iam/role:Role example developer_name")
+			assert.Contains(t, actual, "### Importing roles", "heading should survive")
+			assert.Contains(t, actual, "The command can also be used:", "prose should survive")
+			assert.Contains(t, actual, "$ pulumi import aws:iam/role:Role example developer_name",
+				"sibling shell example should survive and be rewritten")
 		})
 	}
 }
 
-// Upstream embeds import commands in backticked prose as well as in fences. Left alone they
-// leak the Terraform CLI and an upstream resource name onto a Pulumi docs page.
 func TestParseImports_RewritesImportCommandsInProse(t *testing.T) {
 	t.Parallel()
 	if runtime.GOOS == "windows" {
@@ -238,12 +226,10 @@ func TestParseImports_RewritesImportCommandsInProse(t *testing.T) {
 	}
 
 	for _, tc := range []struct {
-		name   string
-		line   string
-		expect string
-		// literal marks a case whose prose is meant to render verbatim, so a
-		// `terraform import` command survives in it by design.
-		literal bool
+		name                  string
+		line                  string
+		expect                string
+		keepsTerraformCommand bool
 	}{
 		{
 			name:   "backticked command in a sentence",
@@ -266,10 +252,10 @@ func TestParseImports_RewritesImportCommandsInProse(t *testing.T) {
 			expect: "Roles can be imported with ``pulumi import aws:iam/role:Role example developer_name``.",
 		},
 		{
-			name:    "a double-backticked span holding a literal backtick is untouched",
-			line:    "Quote it as `` `terraform import aws_iam_role.example developer_name` `` verbatim.",
-			expect:  "Quote it as `` `terraform import aws_iam_role.example developer_name` `` verbatim.",
-			literal: true,
+			name:                  "a double-backticked span holding a literal backtick is untouched",
+			line:                  "Quote it as `` `terraform import aws_iam_role.example developer_name` `` verbatim.",
+			expect:                "Quote it as `` `terraform import aws_iam_role.example developer_name` `` verbatim.",
+			keepsTerraformCommand: true,
 		},
 		{
 			name:   "an already-pulumi command with a dotted name is left alone",
@@ -277,12 +263,10 @@ func TestParseImports_RewritesImportCommandsInProse(t *testing.T) {
 			expect: "Import with `pulumi import aws:iam/role:Role my.role developer_name`.",
 		},
 		{
-			// Upstream pages that document several resources quote each one's command;
-			// stamping this page's token on another resource's command would be wrong.
-			name:    "a command for a different resource is untouched",
-			line:    "Policies are imported with `terraform import aws_iam_role_policy.example role:policy`.",
-			expect:  "Policies are imported with `terraform import aws_iam_role_policy.example role:policy`.",
-			literal: true,
+			name:                  "a command for a different resource is untouched",
+			line:                  "Policies are imported with `terraform import aws_iam_role_policy.example role:policy`.",
+			expect:                "Policies are imported with `terraform import aws_iam_role_policy.example role:policy`.",
+			keepsTerraformCommand: true,
 		},
 		{
 			name:   "prose that merely mentions the command is untouched",
@@ -306,8 +290,6 @@ func TestParseImports_RewritesImportCommandsInProse(t *testing.T) {
 					info: tfbridge.ProviderInfo{Name: "aws"},
 				},
 			}
-			// A fenced example alongside the prose: rewriteImportMarkdown only reports a
-			// rewrite when it finds something to rewrite.
 			input := strings.Join([]string{
 				"",
 				tc.line,
@@ -320,20 +302,17 @@ func TestParseImports_RewritesImportCommandsInProse(t *testing.T) {
 			parser.parseImports(input)
 
 			assert.Contains(t, parser.ret.Import, tc.expect)
-			// The fenced example is rewritten in every case.
 			assert.Contains(t, parser.ret.Import,
-				"$ pulumi import aws:iam/role:Role example developer_name")
-			if !tc.literal {
-				assert.NotContains(t, parser.ret.Import, "terraform import aws_iam_role")
+				"$ pulumi import aws:iam/role:Role example developer_name",
+				"fenced example should be rewritten")
+			if !tc.keepsTerraformCommand {
+				assert.NotContains(t, parser.ret.Import, "terraform import aws_iam_role",
+					"no terraform import command for this resource should remain")
 			}
 		})
 	}
 }
 
-// Dropping a fence is destructive: the whole block disappears from the rendered page. A fence
-// only qualifies when it opens a Terraform `import {}` block, so one that merely opens with an
-// `import` attribute stays. A fence that pairs an import block with the target resource does
-// still go - see TestParseImports_NoOverrides - since the block alone fails the conversion.
 func TestParseImports_KeepsFencesThatAreNotImportBlocks(t *testing.T) {
 	t.Parallel()
 	if runtime.GOOS == "windows" {
@@ -341,11 +320,9 @@ func TestParseImports_KeepsFencesThatAreNotImportBlocks(t *testing.T) {
 	}
 
 	for _, tc := range []struct {
-		name string
-		// fence is the fence's info string, "" for an untagged fence.
-		fence string
-		code  []string
-		// survives is a line that must still be present after parsing.
+		name     string
+		fence    string
+		code     []string
 		survives string
 	}{
 		{
@@ -353,6 +330,12 @@ func TestParseImports_KeepsFencesThatAreNotImportBlocks(t *testing.T) {
 			fence:    "hcl",
 			code:     []string{"import = true", `name   = "example"`},
 			survives: "import = true",
+		},
+		{
+			name:     "a block whose type starts with import is not an import block",
+			fence:    "hcl",
+			code:     []string{"importfoo {", `  name = "example"`, "}"},
+			survives: "importfoo {",
 		},
 	} {
 		tc := tc
@@ -375,13 +358,11 @@ func TestParseImports_KeepsFencesThatAreNotImportBlocks(t *testing.T) {
 			}
 			parser.parseImports(input)
 
-			assert.Contains(t, parser.ret.Import, tc.survives)
+			assert.Contains(t, parser.ret.Import, tc.survives, "fence should be kept")
 		})
 	}
 }
 
-// TestParseImports_DropsIntroOfDroppedImportBlock pins the sentences upstream uses to introduce
-// an `import {}` block. Once the block is dropped, the sentence would lead into nothing.
 func TestParseImports_DropsIntroOfDroppedImportBlock(t *testing.T) {
 	t.Parallel()
 	if runtime.GOOS == "windows" {
@@ -397,42 +378,37 @@ func TestParseImports_DropsIntroOfDroppedImportBlock(t *testing.T) {
 		"```",
 	}
 	for _, tc := range []struct {
-		name  string
-		intro string
-		fence []string
-		// dropped reports whether the intro is expected to be removed.
-		dropped bool
+		name         string
+		intro        string
+		fence        []string
+		introDropped bool
 	}{
 		{
-			// terraform-provider-google's IAM pages.
-			name: "linked import block with version",
+			name: "google IAM: linked import block with version",
 			intro: "An [`import` block](https://developer.hashicorp.com/terraform/language/import) " +
 				"(Terraform v1.5.0 and later) can be used to import IAM members:",
-			fence:   importBlock,
-			dropped: true,
+			fence:        importBlock,
+			introDropped: true,
 		},
 		{
-			// terraform-provider-cloudamqp.
-			name:    "from version",
-			intro:   "From Terraform v1.5.0, the `import` block can be used to import this resource:",
-			fence:   importBlock,
-			dropped: true,
+			name:         "cloudamqp: from version",
+			intro:        "From Terraform v1.5.0, the `import` block can be used to import this resource:",
+			fence:        importBlock,
+			introDropped: true,
 		},
 		{
-			// terraform-provider-databricks.
-			name:    "as of version",
-			intro:   "As of Terraform v1.5, resources can be imported through configuration.",
-			fence:   importBlock,
-			dropped: true,
+			name:         "databricks: as of version",
+			intro:        "As of Terraform v1.5, resources can be imported through configuration.",
+			fence:        importBlock,
+			introDropped: true,
 		},
 		{
-			// terraform-provider-google, on pages without a separate `import` block example.
-			name: "identity block with version",
+			name: "google: identity block with version",
 			intro: "In Terraform v1.12.0 and later, use an [`identity` block]" +
 				"(https://developer.hashicorp.com/terraform/language/block/import#identity) " +
 				"to import Storage buckets using identity values. For example:",
-			fence:   importBlock,
-			dropped: true,
+			fence:        importBlock,
+			introDropped: true,
 		},
 		{
 			name:  "an intro whose block is kept stays",
@@ -474,15 +450,15 @@ func TestParseImports_DropsIntroOfDroppedImportBlock(t *testing.T) {
 			parser.parseImports(strings.Join(lines, "\n"))
 			actual := parser.ret.Import
 
-			if tc.dropped {
-				assert.NotContains(t, actual, tc.intro)
+			if tc.introDropped {
+				assert.NotContains(t, actual, tc.intro, "intro should be dropped with its block")
 			} else {
-				assert.Contains(t, actual, tc.intro)
+				assert.Contains(t, actual, tc.intro, "intro should be kept")
 			}
-			// The text around the intro is never touched.
-			assert.Contains(t, actual, "Roles can be imported by name.")
-			assert.Contains(t, actual, "Or use the CLI:")
-			assert.Contains(t, actual, "$ pulumi import aws:iam/role:Role example developer_name")
+			assert.Contains(t, actual, "Roles can be imported by name.", "text before the intro should survive")
+			assert.Contains(t, actual, "Or use the CLI:", "text after the block should survive")
+			assert.Contains(t, actual, "$ pulumi import aws:iam/role:Role example developer_name",
+				"shell example should survive and be rewritten")
 		})
 	}
 }
