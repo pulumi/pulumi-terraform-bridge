@@ -1344,10 +1344,8 @@ func rewriteImportFence(
 		info = ""
 	}
 	code := strings.Join(lines, "\n")
-	// Drop Terraform-only `import {}` blocks: pulumi convert cannot translate one, and
-	// convertExamplesInner deletes the entire enclosing subsection when a conversion fails,
-	// taking the heading, prose and sibling examples with it. isHCL matches every fence tag
-	// treated as HCL elsewhere in this file - terraform, tf and hcl.
+	// Drop Terraform `import {}` blocks here, before conversion. Conversion can't translate
+	// them, and a failed conversion deletes the whole enclosing subsection, not just the block.
 	if isHCL(info, code) && looksLikeTerraformImportBlock(code) {
 		return nil, false, false
 	}
