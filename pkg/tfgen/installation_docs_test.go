@@ -414,6 +414,43 @@ func TestWriteInstallationInstructions(t *testing.T) {
 	}
 }
 
+func TestCSharpPackageName(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name     string
+		info     tfbridge.ProviderInfo
+		pkgName  string
+		expected string
+	}{
+		{
+			name:     "Uses the declared C# namespace capitalization",
+			info:     tfbridge.ProviderInfo{CSharp: &tfbridge.CSharpInfo{Namespaces: map[string]string{"azuread": "AzureAD"}}},
+			pkgName:  "azuread",
+			expected: "Pulumi.AzureAD",
+		},
+		{
+			name:     "Keeps mixed-case segments from the declared namespace",
+			info:     tfbridge.ProviderInfo{CSharp: &tfbridge.CSharpInfo{Namespaces: map[string]string{"f5bigip": "F5BigIP"}}},
+			pkgName:  "f5bigip",
+			expected: "Pulumi.F5BigIP",
+		},
+		{
+			name:     "Title-cases the package name when no namespace is declared",
+			info:     tfbridge.ProviderInfo{},
+			pkgName:  "testcase",
+			expected: "Pulumi.Testcase",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			assert.Equal(t, tt.expected, sdkPackageNames(tt.info, tt.pkgName).nuget)
+		})
+	}
+}
+
 func TestWriteOverviewHeader(t *testing.T) {
 	t.Parallel()
 	type testCase struct {
