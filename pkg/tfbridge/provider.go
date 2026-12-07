@@ -103,6 +103,7 @@ type Provider struct {
 	memStats         memStatCollector
 	hasTypeErrors    map[resource.URN]struct{}
 	providerOpts     []providerOption
+	versionChecker   *cliVersionChecker
 }
 
 // MuxProvider defines an interface which must be implemented by providers
@@ -300,15 +301,16 @@ func newProvider(ctx context.Context, host *provider.HostClient,
 	}
 
 	p := &Provider{
-		host:          host,
-		module:        module,
-		version:       version,
-		tf:            tf,
-		info:          info,
-		config:        tf.Schema(),
-		pulumiSchema:  pulumiSchema,
-		hasTypeErrors: make(map[resource.URN]struct{}),
-		providerOpts:  opts,
+		host:           host,
+		module:         module,
+		version:        version,
+		tf:             tf,
+		info:           info,
+		config:         tf.Schema(),
+		pulumiSchema:   pulumiSchema,
+		hasTypeErrors:  make(map[resource.URN]struct{}),
+		providerOpts:   opts,
+		versionChecker: newCLIVersionChecker(host),
 	}
 	ctx = p.loggingContext(ctx, "")
 	p.pulumiSchemaSpec = sync.OnceValue(func() *pschema.PackageSpec {
@@ -395,6 +397,7 @@ func (p *Provider) Attach(context context.Context, req *pulumirpc.PluginAttach) 
 		return nil, err
 	}
 	p.host = host
+	p.versionChecker = newCLIVersionChecker(host)
 	return &pbempty.Empty{}, nil
 }
 
@@ -1324,6 +1327,12 @@ func (p *Provider) Diff(ctx context.Context, req *pulumirpc.DiffRequest) (*pulum
 	// Ensure that outputs are deterministic to enable gRPC testing.
 	sort.Strings(replaces)
 	sort.Strings(stables)
+
+	if changes == pulumirpc.DiffResponse_DIFF_SOME &&
+		len(detailedDiff) > 0 &&
+		!p.versionChecker.satisfies(ctx, outputOnlyDetailedDiffMinCLI) {
+		filterOutputOnlyDetailedDiff(detailedDiff, olds, news, schema, fields)
+	}
 
 	return &pulumirpc.DiffResponse{
 		Changes:             changes,
