@@ -1530,17 +1530,17 @@ func (m *MarshallableDataSource) Unmarshal() *DataSource {
 	}
 }
 
-// MarshallableFunction is the JSON-marshallable form of a Pulumi FunctionInfo value.
+// MarshallableFunction is the JSON-marshallable form of a Pulumi Function value.
 type MarshallableFunction struct {
 	Tok tokens.ModuleMember `json:"tok"`
 }
 
-// MarshalFunction converts a Pulumi FunctionInfo value into a MarshallableFunction value.
+// MarshalFunction converts a Pulumi Function value into a MarshallableFunction value.
 func MarshalFunction(f *Function) *MarshallableFunction {
 	return &MarshallableFunction{Tok: f.Tok}
 }
 
-// Unmarshal creates a mostly-initialized Pulumi FunctionInfo value from the given MarshallableFunction.
+// Unmarshal creates a mostly-initialized Pulumi Function value from the given MarshallableFunction.
 func (m *MarshallableFunction) Unmarshal() *Function {
 	return &Function{Tok: m.Tok}
 }
