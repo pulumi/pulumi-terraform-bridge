@@ -35,7 +35,7 @@ Functions have their own section in `ProviderInfo`, keyed by the unprefixed Terr
 name:
 
 ```go
-Functions: map[string]*tfbridge.FunctionInfo{
+Functions: map[string]*info.Function{
     "parse_arn": {Tok: "aws:index/parseArn:parseArn"},
 },
 ```
