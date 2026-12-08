@@ -135,7 +135,7 @@ type PreCheckCallback = info.PreCheckCallback
 // DataSourceInfo can be used to override a data source's standard name mangling and argument/return information.
 type DataSourceInfo = info.DataSource
 
-// FunctionInfo can be used to override a provider-defined function's standard name mangling.
+// FunctionInfo can be used to override the mapping of a Terraform provider-defined function.
 type FunctionInfo = info.Function
 
 // SchemaInfo contains optional name transformations to apply.
