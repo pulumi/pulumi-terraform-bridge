@@ -15,91 +15,11 @@
 package tfbridge
 
 import (
-	"context"
-	"sync"
-
 	"github.com/pulumi/pulumi/sdk/v3/go/common/resource"
-	"github.com/pulumi/pulumi/sdk/v3/go/pulumi/provider"
 	pulumirpc "github.com/pulumi/pulumi/sdk/v3/proto/go"
-	"google.golang.org/grpc/codes"
-	"google.golang.org/grpc/status"
 
 	shim "github.com/pulumi/pulumi-terraform-bridge/v3/pkg/tfshim"
 )
-
-// outputOnlyDetailedDiffMinCLI is the minimum Pulumi CLI version range that
-// fixes TranslateDetailedDiff for output-only properties absent from inputs
-// (pulumi/pulumi#26012).
-const outputOnlyDetailedDiffMinCLI = ">=3.280.0-alpha.0"
-
-// A nil checker treats every version range as satisfied (used when no live
-// engine is attached, e.g. in tests).
-type cliVersionChecker struct {
-	mu      sync.Mutex
-	probeMu sync.Mutex
-	engine  pulumirpc.EngineClient
-	cache   map[string]bool
-}
-
-func newCLIVersionChecker(host *provider.HostClient) *cliVersionChecker {
-	if host == nil || host.EngineConn() == nil {
-		return nil
-	}
-	return newCLIVersionCheckerWithClient(pulumirpc.NewEngineClient(host.EngineConn()))
-}
-
-func newCLIVersionCheckerWithClient(engine pulumirpc.EngineClient) *cliVersionChecker {
-	if engine == nil {
-		return nil
-	}
-	return &cliVersionChecker{
-		engine: engine,
-		cache:  make(map[string]bool),
-	}
-}
-
-func (c *cliVersionChecker) satisfies(ctx context.Context, versionRange string) bool {
-	if c == nil || c.engine == nil {
-		return true
-	}
-
-	c.mu.Lock()
-	if ok, hit := c.cache[versionRange]; hit {
-		c.mu.Unlock()
-		return ok
-	}
-	c.mu.Unlock()
-
-	c.probeMu.Lock()
-	defer c.probeMu.Unlock()
-
-	c.mu.Lock()
-	if ok, hit := c.cache[versionRange]; hit {
-		c.mu.Unlock()
-		return ok
-	}
-	c.mu.Unlock()
-
-	_, err := c.engine.RequirePulumiVersion(ctx, &pulumirpc.RequirePulumiVersionRequest{
-		PulumiVersionRange: versionRange,
-	})
-	ok := err == nil
-
-	if err == nil || isCacheableVersionError(ctx, err) {
-		c.mu.Lock()
-		c.cache[versionRange] = ok
-		c.mu.Unlock()
-	}
-	return ok
-}
-
-func isCacheableVersionError(ctx context.Context, err error) bool {
-	if ctx.Err() != nil {
-		return false
-	}
-	code := status.Code(err)
-	return code == codes.Unimplemented || code == codes.Unknown
-}
 
 func isOutputOnlyProperty(key resource.PropertyKey, tfs shim.SchemaMap, ps map[string]*SchemaInfo) bool {
 	_, tfSch, fieldInfo := getInfoFromPulumiName(key, tfs, ps)
@@ -109,10 +29,11 @@ func isOutputOnlyProperty(key resource.PropertyKey, tfs shim.SchemaMap, ps map[s
 	return tfSch != nil && tfSch.Computed() && !tfSch.Optional() && !tfSch.Required()
 }
 
-// Pulumi CLI versions prior to outputOnlyDetailedDiffMinCLI compare Old.Outputs
-// against New.Inputs in TranslateDetailedDiff, misrendering output-only
-// DetailedDiff entries as deletions. Callers must compute Changes, Diffs, and
-// Replaces before calling this filter.
+// The engine's TranslateDetailedDiff compares Old.Outputs against New.Inputs,
+// so output-only DetailedDiff entries render as deletions. Callers must
+// compute Changes, Diffs, and Replaces before calling this filter.
+//
+// TODO(pulumi/pulumi#26087): Remove once the engine supports output-to-output diffs.
 func filterOutputOnlyDetailedDiff(
 	detailedDiff map[string]*pulumirpc.PropertyDiff,
 	olds, news resource.PropertyMap,
