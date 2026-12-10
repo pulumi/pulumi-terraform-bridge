@@ -180,8 +180,8 @@ github.com/charmbracelet/bubbletea v1.3.10 h1:otUDHWMMzQSB0Pkc87rm691KZ3SWa4KUlv
 github.com/charmbracelet/bubbletea v1.3.10/go.mod h1:ORQfo0fk8U+po9VaNvnV95UPWA1BitP1E0N6xJPlHr4=
 github.com/charmbracelet/colorprofile v0.4.3 h1:QPa1IWkYI+AOB+fE+mg/5/4HRMZcaXex9t5KX76i20Q=
 github.com/charmbracelet/colorprofile v0.4.3/go.mod h1:/zT4BhpD5aGFpqQQqw7a+VtHCzu+zrQtt1zhMt9mR4Q=
-github.com/charmbracelet/lipgloss v1.1.0 h1:vYXsiLHVkK7fp74RkV7b2kq9+zDLoEU4MZoFqR/noCY=
-github.com/charmbracelet/lipgloss v1.1.0/go.mod h1:/6Q8FR2o+kj8rz4Dq0zQc3vYf7X+B0binUUBwA0aL30=
+github.com/charmbracelet/lipgloss v1.1.1-0.20250404203927-76690c660834 h1:ZR7e0ro+SZZiIZD7msJyA+NjkCNNavuiPBLgerbOziE=
+github.com/charmbracelet/lipgloss v1.1.1-0.20250404203927-76690c660834/go.mod h1:aKC/t2arECF6rNOnaKaVU6y4t4ZeHQzqfxedE/VkVhA=
 github.com/charmbracelet/x/ansi v0.11.9 h1:kIrqLBxtTVbLyyHO2Evoi93EjQo1mylWmpNEsfPxXAM=
 github.com/charmbracelet/x/ansi v0.11.9/go.mod h1:DG/hpOnaI2QJ/KMMqLL2h0KVhluuJLazf8973P+Vy5w=
 github.com/charmbracelet/x/cellbuf v0.0.15 h1:ur3pZy0o6z/R7EylET877CBxaiE1Sp1GMxoFPAIztPI=
@@ -698,10 +698,10 @@ github.com/pulumi/pulumi-java v1.40.6 h1:haXeHWhEfxIBnrHr+8IzZVf2oGbmisozPI/GOxp
 github.com/pulumi/pulumi-java v1.40.6/go.mod h1:bpcnAMy86EtSKjhrYG91W+QyqiRtU9AyRLhAw9rPajU=
 github.com/pulumi/pulumi-yaml v1.40.0 h1:x6Pc5j3/HDvMGgDUlr1ebIaqzzEaARgsG2jvz8xoCWw=
 github.com/pulumi/pulumi-yaml v1.40.0/go.mod h1:lBiiIg8oA4MowSQQMjskQL9kWfpUZsLV8DimuDFHDks=
-github.com/pulumi/pulumi/pkg/v3 v3.279.0 h1:r1uIEo7XrfLlQp4uKK8Ce1eqca0iXlisHR7E3KIfJqg=
-github.com/pulumi/pulumi/pkg/v3 v3.279.0/go.mod h1:X/wRBeUAqvCOO3ajjeR+QqBczao02+31DxWcj9uXZZQ=
-github.com/pulumi/pulumi/sdk/v3 v3.279.0 h1:m9kWGlr/vIzYsJqGahBVw/se6Wobru8xjBeOpP9k9Yo=
-github.com/pulumi/pulumi/sdk/v3 v3.279.0/go.mod h1:Hv5HOcBS2lpdiTZCn+cWsx0rbpUre8LJBvdXYLhr/BA=
+github.com/pulumi/pulumi/pkg/v3 v3.280.0 h1:Wv3di3DGxGh7b98GkLueEROkFif3pzUoqzJ5zeSxoOU=
+github.com/pulumi/pulumi/pkg/v3 v3.280.0/go.mod h1:RDDZwRt3uJXPHmqZ+WO0SxJleB/P4IjIeM+dSljhpQ0=
+github.com/pulumi/pulumi/sdk/v3 v3.280.0 h1:wxyNaNXRfOZpbo2FRNuiKW4MIyE2n9/STZkNLUJ4M2o=
+github.com/pulumi/pulumi/sdk/v3 v3.280.0/go.mod h1:beyB2EV9X1drl6AaJp45NzMTZ7lml5xO2O0gRFe8W8o=
 github.com/pulumi/terraform-diff-reader v0.0.2 h1:kTE4nEXU3/SYXESvAIem+wyHMI3abqkI3OhJ0G04LLI=
 github.com/pulumi/terraform-diff-reader v0.0.2/go.mod h1:sZ9FUzGO+yM41hsQHs/yIcj/Y993qMdBxBU5mpDmAfQ=
 github.com/rhysd/go-fakeio v1.0.0 h1:+TjiKCOs32dONY7DaoVz/VPOdvRkPfBkEyUDIpM8FQY=
