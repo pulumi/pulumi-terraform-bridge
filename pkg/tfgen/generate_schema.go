@@ -63,6 +63,11 @@ type schemaGenerator struct {
 	// schema generation.
 	docCommentDur time.Duration
 	docCommentN   int
+
+	// resourceTokens is the set of Pulumi resource tokens defined by this package. A type
+	// override that names one of these is emitted as a "#/resources/" ref rather than a
+	// "#/types/" ref.
+	resourceTokens map[string]struct{}
 }
 
 type schemaNestedType struct {
@@ -305,6 +310,18 @@ func (g *schemaGenerator) genPackageSpec(ctx context.Context, pack *pkg) (pschem
 
 	spec.Description = g.info.Description
 	spec.Attribution = fmt.Sprintf(attributionFormatString, g.info.Name, g.info.GetGitHubOrg(), g.info.GetGitHubHost())
+
+	g.resourceTokens = map[string]struct{}{}
+	for token := range g.info.ExtraResources {
+		g.resourceTokens[token] = struct{}{}
+	}
+	for _, mod := range pack.modules.values() {
+		for _, member := range mod.members {
+			if res, ok := member.(*resourceType); ok {
+				g.resourceTokens[string(res.info.Tok)] = struct{}{}
+			}
+		}
+	}
 
 	var config []*variable
 	for _, mod := range pack.modules.values() {
@@ -1014,9 +1031,13 @@ func (g *schemaGenerator) schemaType(path paths.TypePath, typ *propertyType, out
 				if tPkg == g.pkg {
 					pkg = ""
 				}
+				refKind := "types"
+				if _, isResource := g.resourceTokens[strings.TrimSuffix(string(t), "[]")]; isResource {
+					refKind = "resources"
+				}
 				spec := pschema.TypeSpec{
 					Type: defaultType,
-					Ref:  fmt.Sprintf("%s#/types/%s", pkg, strings.TrimSuffix(string(t), "[]")),
+					Ref:  fmt.Sprintf("%s#/%s/%s", pkg, refKind, strings.TrimSuffix(string(t), "[]")),
 				}
 				if strings.HasSuffix(string(t), "[]") {
 					items := spec
