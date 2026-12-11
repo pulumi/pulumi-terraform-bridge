@@ -1361,6 +1361,10 @@ func (p *Provider) Diff(ctx context.Context, req *pulumirpc.DiffRequest) (*pulum
 	sort.Strings(replaces)
 	sort.Strings(stables)
 
+	if changes == pulumirpc.DiffResponse_DIFF_SOME && len(detailedDiff) > 0 {
+		filterOutputOnlyDetailedDiff(detailedDiff, olds, news, schema, fields)
+	}
+
 	return &pulumirpc.DiffResponse{
 		Changes:             changes,
 		Replaces:            replaces,
