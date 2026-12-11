@@ -29,6 +29,7 @@ jobs:
         MISE_FETCH_REMOTE_VERSIONS_TIMEOUT: 30s
       with:
         version: 2026.2.20
+        add_shims_to_path: false
         github_token: ${{ env.GITHUB_TOKEN }}
     - name: Update Pulumi/Pulumi
       id: gomod
