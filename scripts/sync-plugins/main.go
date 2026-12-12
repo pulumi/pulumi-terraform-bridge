@@ -131,6 +131,29 @@ func syncPlugins() error {
 		}
 		fmt.Fprintf(os.Stderr, "linked %s\n", p.directory)
 	}
+
+	install := exec.Command("pulumi", "plugin", "install", "language", "yaml")
+	install.Stdout = os.Stderr
+	install.Stderr = os.Stderr
+	install.Env = append(os.Environ(), "PULUMI_HOME="+home)
+	if err := install.Run(); err != nil {
+		return fmt.Errorf("install yaml language plugin: %w", err)
+	}
+	yamlBin := "pulumi-language-yaml"
+	if runtime.GOOS == "windows" {
+		yamlBin += ".exe"
+	}
+	matches, err := filepath.Glob(filepath.Join(cache, "language-yaml-v*", yamlBin))
+	if err != nil {
+		return err
+	}
+	if len(matches) != 1 {
+		return fmt.Errorf("expected 1 installed yaml language plugin, found %v", matches)
+	}
+	if err := os.Link(matches[0], filepath.Join(bin, yamlBin)); err != nil {
+		return err
+	}
+	fmt.Fprintf(os.Stderr, "linked %s\n", filepath.Base(filepath.Dir(matches[0])))
 	return nil
 }
 

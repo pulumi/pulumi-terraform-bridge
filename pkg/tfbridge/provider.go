@@ -888,16 +888,19 @@ func (p *configDiffer) DiffConfig(
 ) (plugin.DiffConfigResponse, error) {
 	contract.Assertf(req.AllowUnknowns, "Expected allowUnknowns to always be true for DiffConfig")
 
-	// Seems that DiffIncludeUnknowns only accepts func (PropertyKey) bool to support ignoring
-	// changes which is awkward for recursive changes, would be better if it supported
-	// func(PropertyPath) bool. Instead of doing this, support IgnoreChanges by copying old
-	// values to new values to disable the diff.
+	// Support IgnoreChanges by copying old values to new values to disable the diff.
 	newInputsIC, err := propertyvalue.ApplyIgnoreChanges(req.OldInputs, req.NewInputs, req.IgnoreChanges)
 	if err != nil {
 		return plugin.DiffResult{}, fmt.Errorf("Error applying ignoreChanges: %v", err)
 	}
 
-	objDiff := req.OldInputs.DiffIncludeUnknowns(newInputsIC)
+	// An unknown value can resolve to the old value, so do not show it as a change. A change that
+	// forces a provider replace is worse than a missed change: Pulumi CLI already warns that the
+	// preview can be wrong when provider inputs are unknown.
+	newInputsKnown := replaceUnknowns(
+		resource.NewObjectProperty(req.OldInputs), resource.NewObjectProperty(newInputsIC))
+
+	objDiff := req.OldInputs.Diff(newInputsKnown.ObjectValue())
 	inputDiff := true
 	detailedDiff := plugin.NewDetailedDiffFromObjectDiff(objDiff, inputDiff)
 
@@ -922,6 +925,39 @@ func (p *configDiffer) DiffConfig(
 		// Everything else will be inferred from DetailedDiff by plugin.NewProviderServer.
 		DetailedDiff: detailedDiff,
 	}, nil
+}
+
+// replaceUnknowns returns new with each unknown value replaced by the value at the same position in
+// old. If old has no value at that position, the unknown value stays.
+func replaceUnknowns(old, new resource.PropertyValue) resource.PropertyValue {
+	switch {
+	case new.IsComputed():
+		return old
+	case old.IsSecret() && new.IsSecret():
+		return resource.MakeSecret(replaceUnknowns(old.SecretValue().Element, new.SecretValue().Element))
+	case old.IsObject() && new.IsObject():
+		oldObj := old.ObjectValue()
+		obj := make(resource.PropertyMap, len(new.ObjectValue()))
+		for k, v := range new.ObjectValue() {
+			if o, ok := oldObj[k]; ok {
+				v = replaceUnknowns(o, v)
+			}
+			obj[k] = v
+		}
+		return resource.NewObjectProperty(obj)
+	case old.IsArray() && new.IsArray():
+		oldArr := old.ArrayValue()
+		arr := make([]resource.PropertyValue, len(new.ArrayValue()))
+		for i, v := range new.ArrayValue() {
+			if i < len(oldArr) {
+				v = replaceUnknowns(oldArr[i], v)
+			}
+			arr[i] = v
+		}
+		return resource.NewArrayProperty(arr)
+	default:
+		return new
+	}
 }
 
 // Configure configures the underlying Terraform provider with the live Pulumi variable state.
@@ -1324,6 +1360,10 @@ func (p *Provider) Diff(ctx context.Context, req *pulumirpc.DiffRequest) (*pulum
 	// Ensure that outputs are deterministic to enable gRPC testing.
 	sort.Strings(replaces)
 	sort.Strings(stables)
+
+	if changes == pulumirpc.DiffResponse_DIFF_SOME && len(detailedDiff) > 0 {
+		filterOutputOnlyDetailedDiff(detailedDiff, olds, news, schema, fields)
+	}
 
 	return &pulumirpc.DiffResponse{
 		Changes:             changes,

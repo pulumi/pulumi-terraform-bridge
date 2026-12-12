@@ -12,7 +12,7 @@ go = "{{ env.GO_VERSION_MISE }}"
 # Executable tools
 golangci-lint = '2.9.0'
 pulumi = "{{ env.PULUMI_VERSION_MISE }}"
-terraform = 'latest'
+terraform = '1.17.3'
 
 # External test dependencies. Keep normal tests and golden acceptance on the same pins.
 "vfox-pulumi:pulumi/pulumi-converter-terraform" = "1.4.0"
