@@ -477,6 +477,173 @@ func TestCreateFalsyTFDefaultParity(t *testing.T) {
 	})
 }
 
+// Regression tests for pulumi/pulumi-terraform-bridge#3755.
+func TestCreateListSetDefaultFuncParity(t *testing.T) {
+	t.Parallel()
+
+	cdromBlock := func(mode schema.SchemaConfigMode) *schema.Schema {
+		return &schema.Schema{
+			Type:       schema.TypeList,
+			Optional:   true,
+			MaxItems:   1,
+			ConfigMode: mode,
+			DefaultFunc: func() (interface{}, error) {
+				return []interface{}{
+					map[string]interface{}{
+						"file_id":   "",
+						"interface": "ide3",
+					},
+				}, nil
+			},
+			Elem: &schema.Resource{
+				Schema: map[string]*schema.Schema{
+					"file_id": {
+						Type:     schema.TypeString,
+						Optional: true,
+						Default:  "",
+					},
+					"interface": {
+						Type:     schema.TypeString,
+						Optional: true,
+						Default:  "ide3",
+					},
+				},
+			},
+		}
+	}
+
+	t.Run("list_block_config_mode_auto", func(t *testing.T) {
+		t.Parallel()
+		crosstests.Create(t,
+			map[string]*schema.Schema{"cdrom": cdromBlock(schema.SchemaConfigModeAuto)},
+			cty.ObjectVal(map[string]cty.Value{}),
+		)
+	})
+
+	t.Run("list_block_config_mode_block", func(t *testing.T) {
+		t.Parallel()
+		crosstests.Create(t,
+			map[string]*schema.Schema{"cdrom": cdromBlock(schema.SchemaConfigModeBlock)},
+			cty.ObjectVal(map[string]cty.Value{}),
+		)
+	})
+
+	t.Run("list_block_config_mode_attr", func(t *testing.T) {
+		t.Parallel()
+		crosstests.Create(t,
+			map[string]*schema.Schema{"cdrom": cdromBlock(schema.SchemaConfigModeAttr)},
+			cty.ObjectVal(map[string]cty.Value{}),
+		)
+	})
+
+	t.Run("set_block", func(t *testing.T) {
+		t.Parallel()
+		crosstests.Create(t,
+			map[string]*schema.Schema{
+				"items": {
+					Type:     schema.TypeSet,
+					Optional: true,
+					DefaultFunc: func() (interface{}, error) {
+						return []interface{}{map[string]interface{}{"name": "default"}}, nil
+					},
+					Elem: &schema.Resource{
+						Schema: map[string]*schema.Schema{
+							"name": {
+								Type:     schema.TypeString,
+								Optional: true,
+							},
+						},
+					},
+				},
+			},
+			cty.ObjectVal(map[string]cty.Value{}),
+		)
+	})
+
+	t.Run("nested_block_in_list", func(t *testing.T) {
+		t.Parallel()
+		crosstests.Create(t,
+			map[string]*schema.Schema{
+				"disk": {
+					Type:     schema.TypeList,
+					Optional: true,
+					Elem: &schema.Resource{
+						Schema: map[string]*schema.Schema{
+							"size": {
+								Type:     schema.TypeInt,
+								Required: true,
+							},
+							"speed": {
+								Type:     schema.TypeList,
+								Optional: true,
+								MaxItems: 1,
+								DefaultFunc: func() (interface{}, error) {
+									return []interface{}{map[string]interface{}{"read": 0}}, nil
+								},
+								Elem: &schema.Resource{
+									Schema: map[string]*schema.Schema{
+										"read": {
+											Type:     schema.TypeInt,
+											Optional: true,
+											Default:  0,
+										},
+									},
+								},
+							},
+						},
+					},
+				},
+			},
+			cty.ObjectVal(map[string]cty.Value{
+				"disk": cty.ListVal([]cty.Value{
+					cty.ObjectVal(map[string]cty.Value{
+						"size": cty.NumberIntVal(16),
+					}),
+				}),
+			}),
+			crosstests.CreatePulumiConfig(resource.NewPropertyMapFromMap(map[string]interface{}{
+				"disks": []interface{}{
+					map[string]interface{}{"size": 16},
+				},
+			})),
+		)
+	})
+
+	t.Run("primitive_list", func(t *testing.T) {
+		t.Parallel()
+		crosstests.Create(t,
+			map[string]*schema.Schema{
+				"servers": {
+					Type:     schema.TypeList,
+					Optional: true,
+					DefaultFunc: func() (interface{}, error) {
+						return []interface{}{"1.1.1.1"}, nil
+					},
+					Elem: &schema.Schema{Type: schema.TypeString},
+				},
+			},
+			cty.ObjectVal(map[string]cty.Value{}),
+		)
+	})
+
+	t.Run("primitive_set", func(t *testing.T) {
+		t.Parallel()
+		crosstests.Create(t,
+			map[string]*schema.Schema{
+				"groups": {
+					Type:     schema.TypeSet,
+					Optional: true,
+					DefaultFunc: func() (interface{}, error) {
+						return []interface{}{"admins"}, nil
+					},
+					Elem: &schema.Schema{Type: schema.TypeString},
+				},
+			},
+			cty.ObjectVal(map[string]cty.Value{}),
+		)
+	})
+}
+
 func TestInputsEmptyCollections(t *testing.T) {
 	t.Parallel()
 

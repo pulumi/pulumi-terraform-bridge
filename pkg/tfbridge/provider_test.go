@@ -4918,6 +4918,397 @@ func TestUpdatePreservesLegacyFalsyTFDefaults(t *testing.T) {
 	assert.Equal(t, "after", updateData.Get("name"))
 }
 
+func TestListSetDefaultFuncSuppression(t *testing.T) {
+	t.Parallel()
+
+	newResourceSchema := func() map[string]*schemav2.Schema {
+		return map[string]*schemav2.Schema{
+			"cdrom": {
+				Type:     schemav2.TypeList,
+				Optional: true,
+				MaxItems: 1,
+				DefaultFunc: func() (interface{}, error) {
+					return []interface{}{map[string]interface{}{"file_id": "", "interface": "ide3"}}, nil
+				},
+				Elem: &schemav2.Resource{
+					Schema: map[string]*schemav2.Schema{
+						"file_id":   {Type: schemav2.TypeString, Optional: true, Default: ""},
+						"interface": {Type: schemav2.TypeString, Optional: true, Default: "ide3"},
+					},
+				},
+			},
+			"items": {
+				Type:     schemav2.TypeSet,
+				Optional: true,
+				DefaultFunc: func() (interface{}, error) {
+					return []interface{}{map[string]interface{}{"name": "default"}}, nil
+				},
+				Elem: &schemav2.Resource{
+					Schema: map[string]*schemav2.Schema{
+						"name": {Type: schemav2.TypeString, Optional: true},
+					},
+				},
+			},
+			"disk": {
+				Type:     schemav2.TypeList,
+				Optional: true,
+				Elem: &schemav2.Resource{
+					Schema: map[string]*schemav2.Schema{
+						"size": {Type: schemav2.TypeInt, Required: true},
+						"speed": {
+							Type:     schemav2.TypeList,
+							Optional: true,
+							MaxItems: 1,
+							DefaultFunc: func() (interface{}, error) {
+								return []interface{}{map[string]interface{}{"read": 0}}, nil
+							},
+							Elem: &schemav2.Resource{
+								Schema: map[string]*schemav2.Schema{
+									"read": {Type: schemav2.TypeInt, Optional: true, Default: 0},
+								},
+							},
+						},
+					},
+				},
+			},
+			"servers": {
+				Type:     schemav2.TypeList,
+				Optional: true,
+				DefaultFunc: func() (interface{}, error) {
+					return []interface{}{"1.1.1.1"}, nil
+				},
+				Elem: &schemav2.Schema{Type: schemav2.TypeString},
+			},
+		}
+	}
+
+	newProvider := func(res *schemav2.Resource) *Provider {
+		p := &schemav2.Provider{
+			Schema:       map[string]*schemav2.Schema{},
+			ResourcesMap: map[string]*schemav2.Resource{"res": res},
+		}
+		shimProv := shimv2.NewProvider(p)
+		return &Provider{
+			tf:     shimProv,
+			config: shimv2.NewSchemaMap(p.Schema),
+			info:   ProviderInfo{P: shimProv},
+			resources: map[tokens.Type]Resource{
+				"Res": {
+					TF:     shimProv.ResourcesMap().Get("res"),
+					TFName: "res",
+					Schema: &ResourceInfo{},
+				},
+			},
+		}
+	}
+
+	marshal := func(t *testing.T, props resource.PropertyMap) *structpb.Struct {
+		t.Helper()
+		m, err := plugin.MarshalProperties(props, plugin.MarshalOptions{
+			Label:         "props",
+			KeepUnknowns:  true,
+			KeepSecrets:   true,
+			SkipNulls:     true,
+			KeepResources: true,
+		})
+		require.NoError(t, err)
+		return m
+	}
+
+	urn := "urn:pulumi:dev::teststack::Res::exres"
+
+	checkInputs := func(
+		t *testing.T, provider *Provider, olds *structpb.Struct, news resource.PropertyMap,
+	) (*structpb.Struct, resource.PropertyMap) {
+		t.Helper()
+		resp, err := provider.Check(context.Background(), &pulumirpc.CheckRequest{
+			Urn:  urn,
+			Olds: olds,
+			News: marshal(t, news),
+		})
+		require.NoError(t, err)
+		require.Empty(t, resp.Failures)
+
+		inputs, err := plugin.UnmarshalProperties(resp.GetInputs(), plugin.MarshalOptions{})
+		require.NoError(t, err)
+		return resp.GetInputs(), inputs
+	}
+
+	newLegacyInputs := func() resource.PropertyMap {
+		return resource.NewPropertyMapFromMap(map[string]interface{}{
+			"__defaults": []interface{}{"cdrom", "items", "servers"},
+			"cdrom": map[string]interface{}{
+				"fileId":    "",
+				"interface": "ide3",
+			},
+			"items": []interface{}{
+				map[string]interface{}{"name": "default"},
+			},
+			"disks": []interface{}{
+				map[string]interface{}{
+					"__defaults": []interface{}{"speed"},
+					"size":       16,
+					"speed":      map[string]interface{}{"read": 0},
+				},
+			},
+			"servers": []interface{}{"1.1.1.1"},
+		})
+	}
+
+	diskOnlyNews := resource.NewPropertyMapFromMap(map[string]interface{}{
+		"disks": []interface{}{
+			map[string]interface{}{"size": 16},
+		},
+	})
+
+	t.Run("omitted list, set and nested blocks are suppressed", func(t *testing.T) {
+		t.Parallel()
+
+		provider := newProvider(&schemav2.Resource{Schema: newResourceSchema()})
+		_, inputs := checkInputs(t, provider, nil, diskOnlyNews)
+		assert.Equal(t, resource.NewPropertyMapFromMap(map[string]interface{}{
+			"__defaults": []interface{}{},
+			"disks": []interface{}{
+				map[string]interface{}{
+					"__defaults": []interface{}{},
+					"size":       16,
+				},
+			},
+		}), inputs)
+	})
+
+	t.Run("explicit blocks are preserved", func(t *testing.T) {
+		t.Parallel()
+
+		provider := newProvider(&schemav2.Resource{Schema: newResourceSchema()})
+		_, inputs := checkInputs(t, provider, nil, resource.NewPropertyMapFromMap(map[string]interface{}{
+			"cdrom": map[string]interface{}{
+				"fileId":    "local:iso/debian.iso",
+				"interface": "ide2",
+			},
+			"items": []interface{}{
+				map[string]interface{}{"name": "custom"},
+			},
+			"disks": []interface{}{
+				map[string]interface{}{
+					"size":  16,
+					"speed": map[string]interface{}{"read": 100},
+				},
+			},
+			"servers": []interface{}{"8.8.8.8"},
+		}))
+		assert.Equal(t, resource.NewPropertyMapFromMap(map[string]interface{}{
+			"__defaults": []interface{}{},
+			"cdrom": map[string]interface{}{
+				"__defaults": []interface{}{},
+				"fileId":     "local:iso/debian.iso",
+				"interface":  "ide2",
+			},
+			"items": []interface{}{
+				map[string]interface{}{
+					"__defaults": []interface{}{},
+					"name":       "custom",
+				},
+			},
+			"disks": []interface{}{
+				map[string]interface{}{
+					"__defaults": []interface{}{},
+					"size":       16,
+					"speed": map[string]interface{}{
+						"__defaults": []interface{}{},
+						"read":       100,
+					},
+				},
+			},
+			"servers": []interface{}{"8.8.8.8"},
+		}), inputs)
+	})
+
+	t.Run("legacy defaults replay on check", func(t *testing.T) {
+		t.Parallel()
+
+		provider := newProvider(&schemav2.Resource{Schema: newResourceSchema()})
+		_, inputs := checkInputs(t, provider, marshal(t, newLegacyInputs()), diskOnlyNews)
+		assert.Equal(t, resource.NewPropertyMapFromMap(map[string]interface{}{
+			"__defaults": []interface{}{"cdrom", "items", "servers"},
+			"cdrom": map[string]interface{}{
+				"__defaults": []interface{}{},
+				"fileId":     "",
+				"interface":  "ide3",
+			},
+			"items": []interface{}{
+				map[string]interface{}{
+					"__defaults": []interface{}{},
+					"name":       "default",
+				},
+			},
+			"disks": []interface{}{
+				map[string]interface{}{
+					"__defaults": []interface{}{"speed"},
+					"size":       16,
+					"speed": map[string]interface{}{
+						"__defaults": []interface{}{},
+						"read":       0,
+					},
+				},
+			},
+			"servers": []interface{}{"1.1.1.1"},
+		}), inputs)
+	})
+
+	t.Run("refresh clears legacy defaults and next diff is none", func(t *testing.T) {
+		t.Parallel()
+
+		provider := newProvider(&schemav2.Resource{
+			Schema: newResourceSchema(),
+			ReadContext: func(_ context.Context, rd *schemav2.ResourceData, _ interface{}) diag.Diagnostics {
+				require.NoError(t, rd.Set("cdrom", []interface{}{}))
+				require.NoError(t, rd.Set("items", []interface{}{}))
+				require.NoError(t, rd.Set("servers", []interface{}{}))
+				require.NoError(t, rd.Set("disk", []interface{}{
+					map[string]interface{}{"size": 16, "speed": []interface{}{}},
+				}))
+				return nil
+			},
+		})
+
+		legacyState := resource.NewPropertyMapFromMap(map[string]interface{}{
+			"id": "1",
+			"cdrom": map[string]interface{}{
+				"fileId":    "",
+				"interface": "ide3",
+			},
+			"items": []interface{}{
+				map[string]interface{}{"name": "default"},
+			},
+			"disks": []interface{}{
+				map[string]interface{}{
+					"size":  16,
+					"speed": map[string]interface{}{"read": 0},
+				},
+			},
+			"servers": []interface{}{"1.1.1.1"},
+		})
+
+		readResp, err := provider.Read(context.Background(), &pulumirpc.ReadRequest{
+			Id:         "1",
+			Urn:        urn,
+			Properties: marshal(t, legacyState),
+			Inputs:     marshal(t, newLegacyInputs()),
+		})
+		require.NoError(t, err)
+
+		checkedStruct, checkedInputs := checkInputs(t, provider, readResp.GetInputs(), diskOnlyNews)
+		assert.Equal(t, resource.NewPropertyMapFromMap(map[string]interface{}{
+			"__defaults": []interface{}{},
+			"disks": []interface{}{
+				map[string]interface{}{
+					"__defaults": []interface{}{},
+					"size":       16,
+				},
+			},
+		}), checkedInputs)
+
+		diffResp, err := provider.Diff(context.Background(), &pulumirpc.DiffRequest{
+			Id:        "1",
+			Urn:       urn,
+			Olds:      readResp.GetProperties(),
+			OldInputs: readResp.GetInputs(),
+			News:      checkedStruct,
+		})
+		require.NoError(t, err)
+		assert.Equal(t, pulumirpc.DiffResponse_DIFF_NONE, diffResp.GetChanges())
+	})
+
+	t.Run("required list with DefaultFunc is preserved", func(t *testing.T) {
+		t.Parallel()
+
+		provider := newProvider(&schemav2.Resource{
+			Schema: map[string]*schemav2.Schema{
+				"required_list": {
+					Type:     schemav2.TypeList,
+					Required: true,
+					DefaultFunc: func() (interface{}, error) {
+						return []interface{}{"fallback"}, nil
+					},
+					Elem: &schemav2.Schema{Type: schemav2.TypeString},
+				},
+			},
+		})
+
+		_, inputs := checkInputs(t, provider, nil, resource.PropertyMap{})
+		assert.Equal(t, resource.NewPropertyMapFromMap(map[string]interface{}{
+			"__defaults":    []interface{}{"requiredLists"},
+			"requiredLists": []interface{}{"fallback"},
+		}), inputs)
+	})
+
+	t.Run("omitted list and set defaults are suppressed for SDKv1", func(t *testing.T) {
+		t.Parallel()
+
+		p := &schemav1.Provider{
+			Schema: map[string]*schemav1.Schema{},
+			ResourcesMap: map[string]*schemav1.Resource{
+				"res": {
+					Schema: map[string]*schemav1.Schema{
+						"cdrom": {
+							Type:     schemav1.TypeList,
+							Optional: true,
+							MaxItems: 1,
+							DefaultFunc: func() (interface{}, error) {
+								return []interface{}{map[string]interface{}{"interface": "ide3"}}, nil
+							},
+							Elem: &schemav1.Resource{
+								Schema: map[string]*schemav1.Schema{
+									"interface": {Type: schemav1.TypeString, Optional: true, Default: "ide3"},
+								},
+							},
+						},
+						"items": {
+							Type:     schemav1.TypeSet,
+							Optional: true,
+							DefaultFunc: func() (interface{}, error) {
+								return []interface{}{map[string]interface{}{"name": "default"}}, nil
+							},
+							Elem: &schemav1.Resource{
+								Schema: map[string]*schemav1.Schema{
+									"name": {Type: schemav1.TypeString, Optional: true},
+								},
+							},
+						},
+						"servers": {
+							Type:     schemav1.TypeList,
+							Optional: true,
+							DefaultFunc: func() (interface{}, error) {
+								return []interface{}{"1.1.1.1"}, nil
+							},
+							Elem: &schemav1.Schema{Type: schemav1.TypeString},
+						},
+					},
+				},
+			},
+		}
+		shimProv := shimv1.NewProvider(p)
+		provider := &Provider{
+			tf:     shimProv,
+			config: shimv1.NewSchemaMap(p.Schema),
+			info:   ProviderInfo{P: shimProv},
+			resources: map[tokens.Type]Resource{
+				"Res": {
+					TF:     shimProv.ResourcesMap().Get("res"),
+					TFName: "res",
+					Schema: &ResourceInfo{},
+				},
+			},
+		}
+
+		_, inputs := checkInputs(t, provider, nil, resource.PropertyMap{})
+		assert.Equal(t, resource.NewPropertyMapFromMap(map[string]interface{}{
+			"__defaults": []interface{}{},
+		}), inputs)
+	})
+}
+
 // TODO[pulumi/pulumi#15636] if/when Pulumi supports customizing Read timeouts these could be added here.
 func TestCustomTimeouts(t *testing.T) {
 	t.Parallel()
