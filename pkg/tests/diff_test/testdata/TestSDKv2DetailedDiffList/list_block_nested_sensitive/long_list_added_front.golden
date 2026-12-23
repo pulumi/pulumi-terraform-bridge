@@ -129,69 +129,7 @@ Plan: 0 to add, 1 to change, 0 to destroy.
     ~ crossprovider:index/testRes:TestRes: (update)
         [id=newid]
         [urn=urn:pulumi:test::project::crossprovider:index/testRes:TestRes::example]
-      ~ props: [
-          ~ [0]: {
-                  ~ nestedProp: [secret] => [secret]
-                }
-          ~ [1]: {
-                  ~ nestedProp: [secret] => [secret]
-                }
-          ~ [2]: {
-                  ~ nestedProp: [secret] => [secret]
-                }
-          ~ [3]: {
-                  ~ nestedProp: [secret] => [secret]
-                }
-          ~ [4]: {
-                  ~ nestedProp: [secret] => [secret]
-                }
-          ~ [5]: {
-                  ~ nestedProp: [secret] => [secret]
-                }
-          ~ [6]: {
-                  ~ nestedProp: [secret] => [secret]
-                }
-          ~ [7]: {
-                  ~ nestedProp: [secret] => [secret]
-                }
-          ~ [8]: {
-                  ~ nestedProp: [secret] => [secret]
-                }
-          ~ [9]: {
-                  ~ nestedProp: [secret] => [secret]
-                }
-          ~ [10]: {
-                  ~ nestedProp: [secret] => [secret]
-                }
-          ~ [11]: {
-                  ~ nestedProp: [secret] => [secret]
-                }
-          ~ [12]: {
-                  ~ nestedProp: [secret] => [secret]
-                }
-          ~ [13]: {
-                  ~ nestedProp: [secret] => [secret]
-                }
-          ~ [14]: {
-                  ~ nestedProp: [secret] => [secret]
-                }
-          ~ [15]: {
-                  ~ nestedProp: [secret] => [secret]
-                }
-          ~ [16]: {
-                  ~ nestedProp: [secret] => [secret]
-                }
-          ~ [17]: {
-                  ~ nestedProp: [secret] => [secret]
-                }
-          ~ [18]: {
-                  ~ nestedProp: [secret] => [secret]
-                }
-          ~ [19]: {
-                  ~ nestedProp: [secret] => [secret]
-                }
-          + [20]: [secret]
-        ]
+      ~ props: [secret] => [secret]
 Resources:
     ~ 1 to update
     1 unchanged
