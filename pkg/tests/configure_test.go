@@ -229,6 +229,42 @@ resource "prov_test" "test" {
 }`)
 	})
 
+	t.Run("omitted list with DefaultFunc", func(t *testing.T) {
+		// SDKv2 never reads a list DefaultFunc into config, so Terraform keeps the field null.
+		runTest(t,
+			map[string]*schema.Schema{
+				"config": {
+					Type:     schema.TypeList,
+					Optional: true,
+					DefaultFunc: func() (interface{}, error) {
+						return []interface{}{"1.1.1.1"}, nil
+					},
+					Elem: &schema.Schema{
+						Type: schema.TypeString,
+					},
+				},
+			},
+			`
+name: test
+runtime: yaml
+resources:
+	prov:
+		type: pulumi:providers:prov
+		defaultProvider: true
+	mainRes:
+		type: prov:index:Test
+		properties:
+			test: "val"
+`,
+			`
+provider "prov" {
+}
+
+resource "prov_test" "test" {
+	test = "val"
+}`)
+	})
+
 	t.Run("object block", func(t *testing.T) {
 		runTest(t,
 			map[string]*schema.Schema{
