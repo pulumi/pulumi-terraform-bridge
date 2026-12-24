@@ -36,9 +36,7 @@ Plan: 0 to add, 1 to change, 0 to destroy.
     ~ crossprovider:index/testRes:TestRes: (update)
         [id=newid]
         [urn=urn:pulumi:test::project::crossprovider:index/testRes:TestRes::example]
-      ~ props: [
-          + [0]: [secret]
-        ]
+      ~ props: [secret] => [secret]
 Resources:
     ~ 1 to update
     1 unchanged
