@@ -55,15 +55,9 @@ import (
 // It defaults to `$PULUMI_HOME/dynamic_tf_plugins`.
 const envPluginCache = "PULUMI_DYNAMIC_TF_PLUGIN_CACHE_DIR"
 
-// envNetworkMirror allows users to specify a Terraform network mirror URL.
-// When set, provider downloads will use the mirror protocol instead of the
-// standard registry service discovery. This is useful in air-gapped environments
-// where registry.terraform.io is not accessible.
-//
-// The URL should point to a server implementing the Terraform network mirror protocol:
+// envNetworkMirror is the base URL of a Terraform network mirror. When set, providers
+// are downloaded from it, without registry service discovery:
 // https://developer.hashicorp.com/terraform/internals/provider-network-mirror-protocol
-//
-// Example: PULUMI_TF_NETWORK_MIRROR_URL=https://artifactory.example.com/api/terraform/providers/
 const envNetworkMirror = "PULUMI_TF_NETWORK_MIRROR_URL"
 
 // A loaded and running provider.
@@ -95,7 +89,6 @@ func NamedProvider(ctx context.Context, key, version string) (Provider, error) {
 		return nil, fmt.Errorf("could not parse version constraint %q: %w", version, err)
 	}
 
-	// Check if a network mirror is configured
 	if mirrorURL := os.Getenv(envNetworkMirror); mirrorURL != "" {
 		slog.InfoContext(ctx, "Using network mirror for provider download",
 			slog.String("mirror", mirrorURL),
@@ -286,8 +279,7 @@ func getProviderServer(
 	return runProvider(ctx, p)
 }
 
-// getProviderFromMirror downloads a provider using the Terraform network mirror protocol.
-// This bypasses service discovery entirely and directly queries the mirror URL.
+// getProviderFromMirror returns the provider from the cache or the network mirror.
 func getProviderFromMirror(
 	ctx context.Context, addr addrs.Provider, version getproviders.VersionConstraints,
 	mirrorURL string,
@@ -299,7 +291,6 @@ func getProviderFromMirror(
 
 	systemCache := providercache.NewDir(cacheDir)
 
-	// Check cache first (same as registry path)
 	if packages, ok := systemCache.AllAvailablePackages()[addr]; ok {
 		acceptable := versions.MeetingConstraints(version)
 		for _, p := range packages {
@@ -313,7 +304,6 @@ func getProviderFromMirror(
 		}
 	}
 
-	// Download from mirror
 	source, err := getproviders.NewMirrorSource(ctx, mirrorURL, nil, getproviders.LocationConfig{})
 	if err != nil {
 		return nil, fmt.Errorf("could not connect to network mirror: %w", err)

@@ -30,14 +30,7 @@ import (
 	"github.com/pulumi/pulumi-terraform-bridge/v3/pkg/vendored/opentofu/httpclient"
 )
 
-// MirrorSource is a Source that downloads providers from a Terraform network mirror,
-// bypassing the standard registry service discovery protocol.
-//
-// This is useful in air-gapped environments where the registry.terraform.io
-// well-known endpoint is not accessible but a network mirror (e.g., Artifactory)
-// is available.
-//
-// The network mirror protocol is documented at:
+// MirrorSource is a Source that downloads providers from a Terraform network mirror:
 // https://developer.hashicorp.com/terraform/internals/provider-network-mirror-protocol
 type MirrorSource struct {
 	baseURL    *url.URL
@@ -48,9 +41,7 @@ type MirrorSource struct {
 
 var _ Source = (*MirrorSource)(nil)
 
-// NewMirrorSource creates a Source that uses the Terraform network mirror protocol
-// to discover and download providers. The mirrorURL should be the base URL of the
-// mirror (e.g., "https://mirror.example.com/providers/").
+// NewMirrorSource creates a MirrorSource for the mirror at base URL mirrorURL.
 func NewMirrorSource(ctx context.Context, mirrorURL string, httpClient *retryablehttp.Client, locationCfg LocationConfig) (*MirrorSource, error) {
 	// Ensure the URL ends with a trailing slash for proper path joining
 	if !strings.HasSuffix(mirrorURL, "/") {
@@ -116,7 +107,6 @@ func (s *MirrorSource) AvailableVersions(ctx context.Context, provider addrs.Pro
 
 	switch resp.StatusCode {
 	case http.StatusOK:
-		// ok
 	case http.StatusNotFound:
 		return nil, nil, ErrRegistryProviderNotKnown{Provider: provider}
 	case http.StatusUnauthorized, http.StatusForbidden:
@@ -177,7 +167,6 @@ func (s *MirrorSource) PackageMeta(ctx context.Context, provider addrs.Provider,
 
 	switch resp.StatusCode {
 	case http.StatusOK:
-		// ok
 	case http.StatusNotFound:
 		return PackageMeta{}, ErrPlatformNotSupported{
 			Provider: provider,
@@ -211,13 +200,11 @@ func (s *MirrorSource) PackageMeta(ctx context.Context, provider addrs.Provider,
 		}
 	}
 
-	// Resolve the download URL - it may be relative to the mirror base or absolute
 	downloadURL, err := s.resolveArchiveURL(provider, version, archive.URL)
 	if err != nil {
 		return PackageMeta{}, fmt.Errorf("mirror: invalid download URL %q: %w", archive.URL, err)
 	}
 
-	// Construct filename from the URL path
 	filename := path.Base(downloadURL)
 
 	ret := PackageMeta{
@@ -231,13 +218,9 @@ func (s *MirrorSource) PackageMeta(ctx context.Context, provider addrs.Provider,
 				return packageHTTPUrlClientWithRetry(ctx, s.locationConfig.ProviderDownloadRetries)
 			},
 		},
-		// Network mirrors don't provide the same authentication chain as registries.
-		// Hash verification is done via the hashes in the mirror response if available.
+		// The mirror is trusted: its archive hashes are not verified.
 		Authentication: nil,
 	}
-
-	// If the mirror provides hashes, we could set up hash authentication here.
-	// For now, we trust the mirror (same as Terraform does for network mirrors).
 
 	return ret, nil
 }
@@ -249,7 +232,6 @@ func (s *MirrorSource) ForDisplay(provider addrs.Provider) string {
 
 // providerURL constructs the full URL for a provider-specific endpoint on the mirror.
 func (s *MirrorSource) providerURL(provider addrs.Provider, file string) string {
-	// The network mirror protocol path is: {hostname}/{namespace}/{type}/{file}
 	providerPath := path.Join(
 		provider.Hostname.String(),
 		provider.Namespace,
@@ -269,7 +251,6 @@ func (s *MirrorSource) resolveArchiveURL(provider addrs.Provider, _ Version, arc
 		return "", err
 	}
 
-	// If it's an absolute URL, use it directly
 	if parsed.IsAbs() {
 		if parsed.Scheme != "http" && parsed.Scheme != "https" {
 			return "", fmt.Errorf("archive URL must use http or https scheme, got %q", parsed.Scheme)
@@ -277,7 +258,6 @@ func (s *MirrorSource) resolveArchiveURL(provider addrs.Provider, _ Version, arc
 		return archiveURL, nil
 	}
 
-	// Relative URL — resolve relative to the provider's version directory on the mirror
 	providerDir := path.Join(
 		provider.Hostname.String(),
 		provider.Namespace,
