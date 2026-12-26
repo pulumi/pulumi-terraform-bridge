@@ -59,9 +59,10 @@ func accTestOptions(t *testing.T) *integration.ProgramTestOptions {
 		t.Error("%w", err)
 	}
 
+	bin := filepath.Join(cwd, "..", "..", "bin")
 	return &integration.ProgramTestOptions{
 		Env: []string{
-			fmt.Sprintf("PATH=%s", filepath.Join(cwd, "..", "..", "bin")),
+			fmt.Sprintf("PATH=%s%c%s", bin, os.PathListSeparator, os.Getenv("PATH")),
 			"PULUMI_DISABLE_AUTOMATIC_PLUGIN_ACQUISITION=true",
 		},
 		LocalProviders: localTestProviders,

@@ -47,6 +47,7 @@ import (
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/types/known/emptypb"
 
+	"github.com/pulumi/pulumi-terraform-bridge/v3/internal/checkconfig"
 	"github.com/pulumi/pulumi-terraform-bridge/v3/internal/logging"
 	"github.com/pulumi/pulumi-terraform-bridge/v3/pkg/internal/schemaversion"
 	"github.com/pulumi/pulumi-terraform-bridge/v3/pkg/providerserver"
@@ -198,6 +199,27 @@ type DataSource struct {
 type CheckFailureErrorElement struct {
 	Reason   string
 	Property string
+	// Remediations are commands that the user can run to resolve the failure, such as signing in to refresh
+	// expired credentials. Engines that support them offer to run them; others show only Reason, which should
+	// therefore keep describing the fix.
+	Remediations []CommandRemediation
+	// Hint points the user to a Pulumi feature that helps with this failure, such as dynamic credentials. It is not for
+	// general advice on fixing the failure, which belongs in Reason. The Pulumi CLI may show its message.
+	Hint *Hint
+}
+
+// marshalCheckFailures converts the failures of a [CheckFailureError] to their gRPC representation.
+func marshalCheckFailures(failures []CheckFailureErrorElement) []*pulumirpc.CheckConfigFailure {
+	rpcFailures := make([]*pulumirpc.CheckConfigFailure, len(failures))
+	for i, failure := range failures {
+		rpcFailures[i] = &pulumirpc.CheckConfigFailure{
+			Reason:       failure.Reason,
+			Property:     failure.Property,
+			Remediations: checkconfig.Remediations(failure.Remediations),
+			Hint:         checkconfig.Hint(failure.Hint),
+		}
+	}
+	return rpcFailures
 }
 
 // CheckFailureError can be returned from a PreConfigureCallback to indicate that the
@@ -208,7 +230,12 @@ type CheckFailureError struct {
 }
 
 func (e CheckFailureError) Error() string {
-	return fmt.Sprintf("CheckFailureErrors %s", e.Failures)
+	// Only the reason and property are printed, so that the message does not change as failures gain fields.
+	failures := make([]string, len(e.Failures))
+	for i, f := range e.Failures {
+		failures[i] = fmt.Sprintf("{%s %s}", f.Reason, f.Property)
+	}
+	return fmt.Sprintf("CheckFailureErrors [%s]", strings.Join(failures, " "))
 }
 
 // callWithRecover is a generic function that takes a resource URN, a recovery
@@ -520,21 +547,22 @@ func (p *Provider) GetSchema(ctx context.Context,
 	}, nil
 }
 
-func makeCheckResponseFromCheckErr(err CheckFailureError) *pulumirpc.CheckResponse {
-	failures := make([]*pulumirpc.CheckFailure, len(err.Failures))
-	for i, failure := range err.Failures {
-		failures[i] = &pulumirpc.CheckFailure{
-			Reason:   failure.Reason,
-			Property: failure.Property,
-		}
-	}
-	return &pulumirpc.CheckResponse{
-		Failures: failures,
+func makeCheckResponseFromCheckErr(err CheckFailureError) *pulumirpc.CheckConfigResponse {
+	return &pulumirpc.CheckConfigResponse{
+		Failures: marshalCheckFailures(err.Failures),
 	}
 }
 
-// CheckConfig validates the configuration for this Terraform provider.
+// CheckConfig validates the configuration for this Terraform provider. It gives the same answer as CheckConfig2,
+// without anything that only CheckConfig2 can carry.
 func (p *Provider) CheckConfig(ctx context.Context, req *pulumirpc.CheckRequest) (*pulumirpc.CheckResponse, error) {
+	return checkconfig.CheckConfigViaCheckConfig2(ctx, req, p.CheckConfig2)
+}
+
+// CheckConfig2 validates the configuration for this Terraform provider.
+func (p *Provider) CheckConfig2(
+	ctx context.Context, req *pulumirpc.CheckConfigRequest,
+) (*pulumirpc.CheckConfigResponse, error) {
 	urn := resource.URN(req.GetUrn())
 	ctx = p.loggingContext(ctx, urn)
 	label := fmt.Sprintf("%s.CheckConfig(%s)", p.label(), urn)
@@ -542,7 +570,7 @@ func (p *Provider) CheckConfig(ctx context.Context, req *pulumirpc.CheckRequest)
 
 	configEnc := NewConfigEncoding(p.config, p.info.Config)
 
-	news, validationErrors := configEnc.UnmarshalProperties(req.GetNews())
+	news, validationErrors := configEnc.UnmarshalProperties(req.GetNewInputs())
 	if validationErrors != nil {
 		return nil, errors.Wrap(validationErrors, "CheckConfig failed because of malformed resource inputs")
 	}
@@ -583,13 +611,16 @@ func (p *Provider) CheckConfig(ctx context.Context, req *pulumirpc.CheckRequest)
 	}
 
 	if check := p.typeCheckConfig(ctx, urn, news); check != nil {
-		return check, nil
+		return &pulumirpc.CheckConfigResponse{
+			Inputs:   check.GetInputs(),
+			Failures: checkconfig.Failures(check.GetFailures()),
+		}, nil
 	}
 
 	checkFailures := validateProviderConfig(ctx, urn, p, config)
 	if len(checkFailures) > 0 {
-		return &pulumirpc.CheckResponse{
-			Failures: checkFailures,
+		return &pulumirpc.CheckConfigResponse{
+			Failures: checkconfig.Failures(checkFailures),
 		}, nil
 	}
 
@@ -602,7 +633,7 @@ func (p *Provider) CheckConfig(ctx context.Context, req *pulumirpc.CheckRequest)
 		return nil, err
 	}
 
-	return &pulumirpc.CheckResponse{
+	return &pulumirpc.CheckConfigResponse{
 		Inputs: newsStruct,
 	}, nil
 }
@@ -858,16 +889,19 @@ func (p *configDiffer) DiffConfig(
 ) (plugin.DiffConfigResponse, error) {
 	contract.Assertf(req.AllowUnknowns, "Expected allowUnknowns to always be true for DiffConfig")
 
-	// Seems that DiffIncludeUnknowns only accepts func (PropertyKey) bool to support ignoring
-	// changes which is awkward for recursive changes, would be better if it supported
-	// func(PropertyPath) bool. Instead of doing this, support IgnoreChanges by copying old
-	// values to new values to disable the diff.
+	// Support IgnoreChanges by copying old values to new values to disable the diff.
 	newInputsIC, err := propertyvalue.ApplyIgnoreChanges(req.OldInputs, req.NewInputs, req.IgnoreChanges)
 	if err != nil {
 		return plugin.DiffResult{}, fmt.Errorf("Error applying ignoreChanges: %v", err)
 	}
 
-	objDiff := req.OldInputs.DiffIncludeUnknowns(newInputsIC)
+	// An unknown value can resolve to the old value, so do not show it as a change. A change that
+	// forces a provider replace is worse than a missed change: Pulumi CLI already warns that the
+	// preview can be wrong when provider inputs are unknown.
+	newInputsKnown := replaceUnknowns(
+		resource.NewObjectProperty(req.OldInputs), resource.NewObjectProperty(newInputsIC))
+
+	objDiff := req.OldInputs.Diff(newInputsKnown.ObjectValue())
 	inputDiff := true
 	detailedDiff := plugin.NewDetailedDiffFromObjectDiff(objDiff, inputDiff)
 
@@ -892,6 +926,39 @@ func (p *configDiffer) DiffConfig(
 		// Everything else will be inferred from DetailedDiff by plugin.NewProviderServer.
 		DetailedDiff: detailedDiff,
 	}, nil
+}
+
+// replaceUnknowns returns new with each unknown value replaced by the value at the same position in
+// old. If old has no value at that position, the unknown value stays.
+func replaceUnknowns(old, new resource.PropertyValue) resource.PropertyValue {
+	switch {
+	case new.IsComputed():
+		return old
+	case old.IsSecret() && new.IsSecret():
+		return resource.MakeSecret(replaceUnknowns(old.SecretValue().Element, new.SecretValue().Element))
+	case old.IsObject() && new.IsObject():
+		oldObj := old.ObjectValue()
+		obj := make(resource.PropertyMap, len(new.ObjectValue()))
+		for k, v := range new.ObjectValue() {
+			if o, ok := oldObj[k]; ok {
+				v = replaceUnknowns(o, v)
+			}
+			obj[k] = v
+		}
+		return resource.NewObjectProperty(obj)
+	case old.IsArray() && new.IsArray():
+		oldArr := old.ArrayValue()
+		arr := make([]resource.PropertyValue, len(new.ArrayValue()))
+		for i, v := range new.ArrayValue() {
+			if i < len(oldArr) {
+				v = replaceUnknowns(oldArr[i], v)
+			}
+			arr[i] = v
+		}
+		return resource.NewArrayProperty(arr)
+	default:
+		return new
+	}
 }
 
 // Configure configures the underlying Terraform provider with the live Pulumi variable state.
@@ -1294,6 +1361,10 @@ func (p *Provider) Diff(ctx context.Context, req *pulumirpc.DiffRequest) (*pulum
 	// Ensure that outputs are deterministic to enable gRPC testing.
 	sort.Strings(replaces)
 	sort.Strings(stables)
+
+	if changes == pulumirpc.DiffResponse_DIFF_SOME && len(detailedDiff) > 0 {
+		filterOutputOnlyDetailedDiff(detailedDiff, olds, news, schema, fields)
+	}
 
 	return &pulumirpc.DiffResponse{
 		Changes:             changes,

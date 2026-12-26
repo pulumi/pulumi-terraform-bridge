@@ -2419,6 +2419,113 @@ func TestSDKv2PreConfigureCallback(t *testing.T) {
 	})
 }
 
+func TestSDKv2CheckConfig2(t *testing.T) {
+	t.Parallel()
+
+	t.Run("inputs", func(t *testing.T) {
+		t.Parallel()
+		p := testprovider.ProviderV2()
+		provider := &Provider{
+			tf:     shimv2.NewProvider(p),
+			config: shimv2.NewSchemaMap(p.Schema),
+		}
+		testutils.Replay(t, provider, `
+		{
+		  "method": "/pulumirpc.ResourceProvider/CheckConfig2",
+		  "request": {
+		    "urn": "urn:pulumi:dev::teststack::pulumi:providers:testprovider::test",
+		    "name": "test",
+		    "type": "pulumi:providers:testprovider",
+		    "oldInputs": {},
+		    "newInputs": {
+		      "config_value": "foo",
+		      "version": "6.54.0"
+		    }
+		  },
+		  "response": {
+		    "inputs": {
+		      "config_value": "foo",
+		      "version": "6.54.0"
+		    }
+		  }
+		}`)
+	})
+
+	t.Run("failures", func(t *testing.T) {
+		t.Parallel()
+		p := testprovider.ProviderV2()
+		p.Schema["req_prop"] = &schemav2.Schema{
+			Type:        schemav2.TypeString,
+			Required:    true,
+			Description: "A very important required attribute",
+		}
+		provider := &Provider{
+			tf:     shimv2.NewProvider(p),
+			config: shimv2.NewSchemaMap(p.Schema),
+			module: "testprovider",
+		}
+		testutils.Replay(t, provider, `
+		{
+		  "method": "/pulumirpc.ResourceProvider/CheckConfig2",
+		  "request": {
+		    "urn": "urn:pulumi:test1::example::pulumi:providers:prov::explicitprovider",
+		    "oldInputs": {},
+		    "newInputs": {
+		      "version": "6.54.0"
+		    }
+		  },
+		  "response": {
+		    "failures": [{
+		      "reason": "Missing required property 'reqProp': A very important required attribute"
+		    }]
+		  }
+		}`)
+	})
+
+	t.Run("PreConfigureCallback failures", func(t *testing.T) {
+		t.Parallel()
+		p := testprovider.ProviderV2()
+		provider := &Provider{
+			tf:     shimv2.NewProvider(p),
+			config: shimv2.NewSchemaMap(p.Schema),
+			info: ProviderInfo{
+				PreConfigureCallback: func(resource.PropertyMap, shim.ResourceConfig) error {
+					return CheckFailureError{Failures: []CheckFailureErrorElement{
+						{Reason: "bad value", Property: "configValue"},
+					}}
+				},
+			},
+		}
+		testutils.Replay(t, provider, `
+		{
+		  "method": "/pulumirpc.ResourceProvider/CheckConfig2",
+		  "request": {
+		    "urn": "urn:pulumi:dev::teststack::pulumi:providers:testprovider::test",
+		    "oldInputs": {},
+		    "newInputs": {
+		      "version": "6.54.0"
+		    }
+		  },
+		  "response": {
+		    "failures": [{
+		      "property": "configValue",
+		      "reason": "bad value"
+		    }]
+		  }
+		}`)
+	})
+}
+
+func TestCheckFailureErrorMessage(t *testing.T) {
+	t.Parallel()
+
+	err := CheckFailureError{Failures: []CheckFailureErrorElement{
+		{Reason: "bad value", Property: "configValue"},
+		{Reason: "Err"},
+	}}
+	assert.Equal(t, "CheckFailureErrors [{bad value configValue} {Err }]", err.Error())
+}
+
 func TestSDKv1CheckConfigSuppressesOmittedFalsyTFDefaults(t *testing.T) {
 	t.Parallel()
 
@@ -3467,6 +3574,98 @@ func TestPreConfigureCallbackEmitsFailures(t *testing.T) {
 						"reason": "failure reason"
 					}
 				]
+			}
+		}`)
+	})
+
+	t.Run("can_emit_remediations", func(t *testing.T) {
+		p := testprovider.ProviderV2()
+		shimProv := shimv2.NewProvider(p)
+		provider := &Provider{
+			tf:     shimProv,
+			config: shimv2.NewSchemaMap(p.Schema),
+			info: ProviderInfo{
+				P: shimProv,
+				PreConfigureCallback: func(vars resource.PropertyMap, config shim.ResourceConfig) error {
+					return CheckFailureError{
+						Failures: []CheckFailureErrorElement{{
+							Reason: "Not signed in. Run `cloud login`.",
+							Remediations: []CommandRemediation{{
+								Description: "Sign in",
+								Command:     []string{"cloud", "login", "--profile", "dev"},
+								Env:         map[string]string{"CLOUD_NO_WIZARD": "true"},
+							}},
+						}},
+					}
+				},
+			},
+		}
+
+		testutils.Replay(t, provider, `
+		{
+			"method": "/pulumirpc.ResourceProvider/CheckConfig2",
+			"request": {
+				"urn": "urn:pulumi:dev::aws_no_creds::pulumi:providers:aws::default_6_18_2",
+				"newInputs": { "version": "6.18.2" }
+			},
+			"response": {
+				"failures": [{
+					"reason": "Not signed in. Run `+"`cloud login`"+`.",
+					"remediations": [{
+						"description": "Sign in",
+						"command": ["cloud", "login", "--profile", "dev"],
+						"env": { "CLOUD_NO_WIZARD": "true" }
+					}]
+				}]
+			}
+		}`)
+
+		// CheckConfig reports the same failure, but cannot carry remediations.
+		testutils.Replay(t, provider, `
+		{
+			"method": "/pulumirpc.ResourceProvider/CheckConfig",
+			"request": {
+				"urn": "urn:pulumi:dev::aws_no_creds::pulumi:providers:aws::default_6_18_2",
+				"olds": {},
+				"news": { "version": "6.18.2" }
+			},
+			"response": {
+				"failures": [{ "reason": "Not signed in. Run `+"`cloud login`"+`." }]
+			}
+		}`)
+	})
+
+	t.Run("can_emit_failure_with_hint", func(t *testing.T) {
+		p := testprovider.ProviderV2()
+		shimProv := shimv2.NewProvider(p)
+		provider := &Provider{
+			tf:     shimProv,
+			config: shimv2.NewSchemaMap(p.Schema),
+			info: ProviderInfo{
+				P: shimProv,
+				PreConfigureCallback: func(vars resource.PropertyMap, config shim.ResourceConfig) error {
+					return CheckFailureError{
+						Failures: []CheckFailureErrorElement{{
+							Reason: "no credentials",
+							Hint:   &Hint{Kind: HintDynamicCredentials, Message: "Use Pulumi ESC"},
+						}},
+					}
+				},
+			},
+		}
+
+		testutils.Replay(t, provider, `
+		{
+			"method": "/pulumirpc.ResourceProvider/CheckConfig2",
+			"request": {
+				"urn": "urn:pulumi:dev::aws_no_creds::pulumi:providers:aws::default_6_18_2",
+				"newInputs": { "version": "6.18.2" }
+			},
+			"response": {
+				"failures": [{
+					"reason": "no credentials",
+					"hint": { "kind": "DYNAMIC_CREDENTIALS", "message": "Use Pulumi ESC" }
+				}]
 			}
 		}`)
 	})

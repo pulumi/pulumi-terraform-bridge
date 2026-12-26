@@ -33,6 +33,10 @@ import (
 	"github.com/pulumi/pulumi-terraform-bridge/v3/unstable/testutil"
 )
 
+func pathWithBin(bin string) string {
+	return fmt.Sprintf("PATH=%s%c%s", bin, os.PathListSeparator, os.Getenv("PATH"))
+}
+
 func TestBasicProgram(t *testing.T) {
 	if testing.Short() {
 		t.Skip()
@@ -46,7 +50,7 @@ func TestBasicProgram(t *testing.T) {
 	bin := filepath.Join(wd, "..", "bin")
 
 	integration.ProgramTest(t, &integration.ProgramTestOptions{
-		Env: []string{fmt.Sprintf("PATH=%s", bin)},
+		Env: []string{pathWithBin(bin)},
 		Dir: filepath.Join("..", "testdata", "basicprogram"),
 		PrepareProject: func(info *engine.Projinfo) error {
 			return prepareStateFolder(info.Root)
@@ -77,7 +81,7 @@ func TestUpdateProgram(t *testing.T) {
 	}
 
 	integration.ProgramTest(t, &integration.ProgramTestOptions{
-		Env: []string{fmt.Sprintf("PATH=%s", bin)},
+		Env: []string{pathWithBin(bin)},
 		Dir: filepath.Join("..", "testdata", "updateprogram"),
 		PrepareProject: func(info *engine.Projinfo) error {
 			return prepareStateFolder(info.Root)
@@ -110,7 +114,7 @@ func TestDefaultInfo(t *testing.T) {
 	bin := filepath.Join(wd, "..", "bin")
 
 	integration.ProgramTest(t, &integration.ProgramTestOptions{
-		Env: []string{fmt.Sprintf("PATH=%s", bin)},
+		Env: []string{pathWithBin(bin)},
 		Dir: filepath.Join("..", "testdata", "defaultinfo-program"),
 		PrepareProject: func(info *engine.Projinfo) error {
 			return prepareStateFolder(info.Root)
@@ -132,7 +136,7 @@ func TestPrivateState(t *testing.T) {
 	bin := filepath.Join(wd, "..", "bin")
 
 	integration.ProgramTest(t, &integration.ProgramTestOptions{
-		Env:                    []string{fmt.Sprintf("PATH=%s", bin)},
+		Env:                    []string{pathWithBin(bin)},
 		Dir:                    filepath.Join("..", "testdata", "privst-program"),
 		ExtraRuntimeValidation: validateExpectedVsActual,
 		SkipRefresh:            true,
@@ -160,7 +164,7 @@ func TestAutoName(t *testing.T) {
 	bin := filepath.Join(wd, "..", "bin")
 
 	integration.ProgramTest(t, &integration.ProgramTestOptions{
-		Env:                    []string{fmt.Sprintf("PATH=%s", bin)},
+		Env:                    []string{pathWithBin(bin)},
 		Dir:                    filepath.Join("..", "testdata", "autoname-program"),
 		ExtraRuntimeValidation: validateExpectedVsActual,
 	})
@@ -180,7 +184,7 @@ func TestRegressSMAC(t *testing.T) {
 	bin := filepath.Join(wd, "..", "bin")
 
 	integration.ProgramTest(t, &integration.ProgramTestOptions{
-		Env:                    []string{fmt.Sprintf("PATH=%s", bin)},
+		Env:                    []string{pathWithBin(bin)},
 		Dir:                    filepath.Join("..", "testdata", "smac-program"),
 		ExtraRuntimeValidation: validateExpectedVsActual,
 	})
@@ -221,7 +225,7 @@ func TestTracePropagation(t *testing.T) {
 	}
 
 	integration.ProgramTest(t, &integration.ProgramTestOptions{
-		Env:     []string{fmt.Sprintf("PATH=%s", bin)},
+		Env:     []string{pathWithBin(bin)},
 		Dir:     filepath.Join("..", "testdata", "updateprogram"),
 		Tracing: fmt.Sprintf("file:%s", filepath.Join(tmpdir, "{command}.trace")),
 		ExtraRuntimeValidation: func(t *testing.T, stack integration.RuntimeValidationStackInfo) {
@@ -245,7 +249,7 @@ func TestResourceWithoutID(t *testing.T) {
 	bin := filepath.Join(wd, "..", "bin")
 
 	integration.ProgramTest(t, &integration.ProgramTestOptions{
-		Env: []string{fmt.Sprintf("PATH=%s", bin)},
+		Env: []string{pathWithBin(bin)},
 		Dir: filepath.Join("..", "testdata", "resource-without-id"),
 		LocalProviders: []integration.LocalDependency{
 			testutil.RandomProvider(t),

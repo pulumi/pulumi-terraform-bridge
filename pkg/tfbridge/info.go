@@ -135,6 +135,9 @@ type PreCheckCallback = info.PreCheckCallback
 // DataSourceInfo can be used to override a data source's standard name mangling and argument/return information.
 type DataSourceInfo = info.DataSource
 
+// FunctionInfo can be used to override the mapping of a Terraform provider-defined function.
+type FunctionInfo = info.Function
+
 // SchemaInfo contains optional name transformations to apply.
 type SchemaInfo = info.Schema
 
@@ -190,6 +193,22 @@ type CSharpInfo = info.CSharp
 // See https://github.com/pulumi/pulumi-java/blob/main/pkg/codegen/java/package_info.go#L35C1-L108C1 documenting
 // supported options.
 type JavaInfo = info.Java
+
+// CommandRemediation is a command that the user can run to resolve a [CheckFailureErrorElement].
+type CommandRemediation = info.CommandRemediation
+
+// Hint points the user to a Pulumi feature that helps with a [CheckFailureErrorElement].
+type Hint = info.Hint
+
+// HintKind is the Pulumi feature that a [Hint] is about.
+type HintKind = info.HintKind
+
+const (
+	// HintUnspecified means that no hint is relevant.
+	HintUnspecified = info.HintUnspecified
+	// HintDynamicCredentials suggests short-lived credentials for missing, rejected or expired credentials.
+	HintDynamicCredentials = info.HintDynamicCredentials
+)
 
 // PreConfigureCallback is a function to invoke prior to calling the TF provider Configure
 type PreConfigureCallback = info.PreCheckCallback

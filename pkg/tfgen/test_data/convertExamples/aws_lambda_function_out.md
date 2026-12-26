@@ -261,7 +261,7 @@ public class App {
             .code(new FileArchive("lambda_function_payload.zip"))
             .role(iamForLambda.arn())
             .handler("index.test")
-            .runtime("nodejs18.x")
+            .runtime(com.pulumi.aws.lambda.enums.Runtime.NodeJS18dX)
             .environment(FunctionEnvironmentArgs.builder()
                 .variables(Map.of("foo", "bar"))
                 .build())
@@ -630,7 +630,7 @@ public class App {
             .code(new FileArchive("lambda_function_payload.zip"))
             .role(iamForLambda.arn())
             .handler("index.test")
-            .runtime("nodejs18.x")
+            .runtime(com.pulumi.aws.lambda.enums.Runtime.NodeJS18dX)
             .ephemeralStorage(FunctionEphemeralStorageArgs.builder()
                 .size(10240)
                 .build())
@@ -863,7 +863,7 @@ func main() {
 		}
 		// Mount target connects the file system to the subnet
 		alpha, err := efs.NewMountTarget(ctx, "alpha", &efs.MountTargetArgs{
-			FileSystemId: efsForLambda.ID().ToIDOutput().ToStringOutput(),
+			FileSystemId: efsForLambda.ID(),
 			SubnetId:     pulumi.Any(aws_subnet.Subnet_for_lambda.Id),
 			SecurityGroups: pulumi.StringArray{
 				aws_security_group.Sg_for_lambda.Id,
@@ -874,7 +874,7 @@ func main() {
 		}
 		// EFS access point used by lambda file system
 		accessPointForLambda, err := efs.NewAccessPoint(ctx, "accessPointForLambda", &efs.AccessPointArgs{
-			FileSystemId: efsForLambda.ID().ToIDOutput().ToStringOutput(),
+			FileSystemId: efsForLambda.ID(),
 			RootDirectory: &efs.AccessPointRootDirectoryArgs{
 				Path: pulumi.String("/lambda"),
 				CreationInfo: &efs.AccessPointRootDirectoryCreationInfoArgs{
