@@ -961,7 +961,7 @@ func (ctx *conversionContext) applyDefaults(
 				// round-trip through unchanged updates for legacy stacks.
 				if source == "Terraform schema" &&
 					(!sch.Required() || sch.DefaultFunc() == nil) &&
-					shouldSuppressTFSchemaDefaultValue(dv) {
+					(shouldSuppressTFSchemaDefaultValue(dv) || isListOrSet(sch)) {
 					return true
 				}
 
@@ -1002,6 +1002,12 @@ func shouldSuppressTFSchemaDefaultValue(defaultValue interface{}) bool {
 	default:
 		return false
 	}
+}
+
+// isListOrSet reports whether sch is a list or set. Terraform SDKv1 and SDKv2 read schema defaults
+// into config only for primitive fields (pulumi/pulumi-terraform-bridge#3755).
+func isListOrSet(sch shim.Schema) bool {
+	return sch.Type() == shim.TypeList || sch.Type() == shim.TypeSet
 }
 
 // makeTerraformUnknownElement creates an unknown value to be used as an element of a list or set using the given

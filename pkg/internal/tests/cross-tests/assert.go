@@ -16,6 +16,9 @@ func assertResourceDataEqual(t T, tfResult, puResult *schema.ResourceData) {
 		cmp.Comparer(func(x, y schema.SchemaStateFunc) bool {
 			return reflect.ValueOf(x).Pointer() == reflect.ValueOf(y).Pointer()
 		}),
+		cmp.Comparer(func(x, y schema.SchemaDefaultFunc) bool {
+			return reflect.ValueOf(x).Pointer() == reflect.ValueOf(y).Pointer()
+		}),
 	}
 	if !cmp.Equal(tfResult, puResult, opts...) {
 		t.Logf("Diff: %s", cmp.Diff(tfResult, puResult, opts...))

@@ -691,6 +691,80 @@ func TestDefaultsChanges(t *testing.T) {
 	}
 }
 
+// Regression test for pulumi/pulumi-terraform-bridge#3755.
+func TestListSetDefaultFuncNoDiff(t *testing.T) {
+	t.Parallel()
+
+	readFn := func(_ context.Context, rd *schema.ResourceData, _ interface{}) diag.Diagnostics {
+		disks := rd.Get("disk").([]interface{})
+		out := make([]interface{}, len(disks))
+		for i, raw := range disks {
+			m := raw.(map[string]interface{})
+			out[i] = map[string]interface{}{
+				"size":  m["size"],
+				"speed": []interface{}{},
+			}
+		}
+		if err := rd.Set("disk", out); err != nil {
+			return diag.FromErr(err)
+		}
+		return nil
+	}
+
+	res := &schema.Resource{
+		Schema: map[string]*schema.Schema{
+			"disk": {
+				Type:     schema.TypeList,
+				Optional: true,
+				Elem: &schema.Resource{
+					Schema: map[string]*schema.Schema{
+						"size": {
+							Type:     schema.TypeInt,
+							Required: true,
+						},
+						"speed": {
+							Type:     schema.TypeList,
+							Optional: true,
+							MaxItems: 1,
+							DefaultFunc: func() (interface{}, error) {
+								return []interface{}{map[string]interface{}{"read": 0}}, nil
+							},
+							Elem: &schema.Resource{
+								Schema: map[string]*schema.Schema{
+									"read": {
+										Type:     schema.TypeInt,
+										Optional: true,
+										Default:  0,
+									},
+								},
+							},
+						},
+					},
+				},
+			},
+		},
+		CreateContext: func(ctx context.Context, rd *schema.ResourceData, m interface{}) diag.Diagnostics {
+			rd.SetId("1")
+			return readFn(ctx, rd, m)
+		},
+		ReadContext:   readFn,
+		UpdateContext: readFn,
+		DeleteContext: func(_ context.Context, _ *schema.ResourceData, _ interface{}) diag.Diagnostics {
+			return nil
+		},
+	}
+
+	cfg := map[string]cty.Value{
+		"disk": cty.ListVal([]cty.Value{
+			cty.ObjectVal(map[string]cty.Value{
+				"size": cty.NumberIntVal(16),
+			}),
+		}),
+	}
+
+	crosstests.Diff(t, res, cfg, cfg)
+}
+
 func TestDefaultSchemaChanged(t *testing.T) {
 	t.Parallel()
 

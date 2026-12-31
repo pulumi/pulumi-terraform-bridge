@@ -243,4 +243,26 @@ data "aws_rds_engine_version" "test" {
 			},
 		)
 	})
+
+	t.Run("omitted list with DefaultFunc", func(t *testing.T) {
+		// SDKv2 never reads a list DefaultFunc into config, so Terraform keeps the field null.
+		runTest(t,
+			map[string]*schema.Schema{
+				"servers": {
+					Type:     schema.TypeList,
+					Optional: true,
+					DefaultFunc: func() (interface{}, error) {
+						return []interface{}{"1.1.1.1"}, nil
+					},
+					Elem: &schema.Schema{
+						Type: schema.TypeString,
+					},
+				},
+			},
+			"",
+			map[string]interface{}{
+				"engine": "postgres",
+			},
+		)
+	})
 }
