@@ -696,10 +696,10 @@ github.com/pulumi/pulumi-java v1.40.6 h1:haXeHWhEfxIBnrHr+8IzZVf2oGbmisozPI/GOxp
 github.com/pulumi/pulumi-java v1.40.6/go.mod h1:bpcnAMy86EtSKjhrYG91W+QyqiRtU9AyRLhAw9rPajU=
 github.com/pulumi/pulumi-yaml v1.40.0 h1:x6Pc5j3/HDvMGgDUlr1ebIaqzzEaARgsG2jvz8xoCWw=
 github.com/pulumi/pulumi-yaml v1.40.0/go.mod h1:lBiiIg8oA4MowSQQMjskQL9kWfpUZsLV8DimuDFHDks=
-github.com/pulumi/pulumi/pkg/v3 v3.283.0 h1:BeI/YhF0gBSs6EQG5C1oG6CGHdDQUQLb8C5yE3s4xQY=
-github.com/pulumi/pulumi/pkg/v3 v3.283.0/go.mod h1:LwQZ7CVl7oPno7xYe8ZtH7d0arY5GnYWwVbEXlH/aE0=
-github.com/pulumi/pulumi/sdk/v3 v3.283.0 h1:dMhvJz+ClwXqf//NOfGxpV8TJwdm1DDPQD6CiQkhxuQ=
-github.com/pulumi/pulumi/sdk/v3 v3.283.0/go.mod h1:PJREvd4kdD+cf84WZGc/4z31NyEOqnAFrIxb4iOxaKI=
+github.com/pulumi/pulumi/pkg/v3 v3.284.0 h1:u5o08+oJhz7tIarFwfYm0t+Up0vhNy3QtoPssnWHHZs=
+github.com/pulumi/pulumi/pkg/v3 v3.284.0/go.mod h1:INmPq/Ewoxg0qHn06/FjWwVLIu4XLtjk4ZKWJiIPyI4=
+github.com/pulumi/pulumi/sdk/v3 v3.284.0 h1:pzoSdY1O8MOhGaHzZ4vule31ixnU7r0AYokM3uMu3Oc=
+github.com/pulumi/pulumi/sdk/v3 v3.284.0/go.mod h1:YmO8AEhWMwgDwqmPjMCK/GZrGhF80wcXcyjXCxJ4Jqw=
 github.com/pulumi/terraform-diff-reader v0.0.2 h1:kTE4nEXU3/SYXESvAIem+wyHMI3abqkI3OhJ0G04LLI=
 github.com/pulumi/terraform-diff-reader v0.0.2/go.mod h1:sZ9FUzGO+yM41hsQHs/yIcj/Y993qMdBxBU5mpDmAfQ=
 github.com/rhysd/go-fakeio v1.0.0 h1:+TjiKCOs32dONY7DaoVz/VPOdvRkPfBkEyUDIpM8FQY=
