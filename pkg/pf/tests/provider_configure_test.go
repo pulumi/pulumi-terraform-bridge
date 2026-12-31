@@ -266,7 +266,6 @@ func TestConfigureNameOverrides(t *testing.T) {
 	))
 
 	t.Run("single-nested-attribute", func(t *testing.T) {
-		t.Skip("TODO[pulumi/pulumi-terraform-bridge#2560]: SingleNestedAttribute nested type overrides don't line up for PF")
 		t.Parallel()
 		crosstests.Configure(t,
 			schema.Schema{
